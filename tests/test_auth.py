@@ -132,6 +132,27 @@ class AuthRouteTests(unittest.TestCase):
         self.assertIn('SameSite=Lax', remember_header)
         self.assertIn('Secure', session_header)
         self.assertIn('Expires=', session_header)
+    def test_login_session_opens_every_tool_without_reauthenticating(self):
+        register_client(self.client, username='Member', email='member@example.com')
+        for _ in range(2):
+            for path in ('/', '/dashboard', '/humanizer', '/detector', '/grammar',
+                         '/essay', '/composition', '/summarizer', '/resume', '/ppt'):
+                with self.subTest(path=path):
+                    response = self.client.get(path, follow_redirects=(path == '/'))
+                    self.assertEqual(response.status_code, 200)
+                    with self.client.session_transaction() as user_session:
+                        self.assertIsNotNone(user_session.get('_user_id'))
+
+    def test_secure_login_cookie_keeps_user_signed_in_across_tools(self):
+        secure_client = app.test_client()
+        secure_client.environ_base['wsgi.url_scheme'] = 'https'
+        with patch.dict(app.config, {'SESSION_COOKIE_SECURE': True}):
+            register_client(secure_client, username='Secure Member', email='secure@example.com')
+            for path in ('/humanizer', '/grammar', '/dashboard', '/humanizer'):
+                with self.subTest(path=path):
+                    response = secure_client.get(path, follow_redirects=False)
+                    self.assertEqual(response.status_code, 200)
+
     def test_no_services_are_shown_before_login(self):
         self.assertEqual(self.client.get('/').status_code, 302)
         for path in ('/login', '/register', '/verification-pending'):
