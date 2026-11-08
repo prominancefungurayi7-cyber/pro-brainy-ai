@@ -35,3 +35,12 @@ class AuthAttempt(db.Model):
     scope = db.Column(db.String(20), index=True, nullable=False)
     key_hash = db.Column(db.String(64), index=True, nullable=False)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+
+
+class EmailVerification(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), unique=True, nullable=False)
+    token_hash = db.Column(db.String(64), unique=True, nullable=True)
+    expires_at = db.Column(db.DateTime, nullable=True)
+    sent_at = db.Column(db.DateTime, nullable=True)
+    verified_at = db.Column(db.DateTime, nullable=True)

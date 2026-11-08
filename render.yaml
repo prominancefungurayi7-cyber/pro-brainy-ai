@@ -14,9 +14,21 @@ services:
         value: 3.12
       - key: GEMINI_API_KEY
         sync: false
+      - key: EMAIL_PROVIDER
+        value: brevo
+      - key: REQUIRE_EMAIL_DELIVERY
+        value: 'true'
+      - key: EMAIL_SENDER
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: PUBLIC_BASE_URL
+        value: https://pro-brainy-ai-toolkit-vgvz.onrender.com
       - key: SECRET_KEY
         generateValue: true
       - key: SESSION_COOKIE_SECURE
         value: 'true'
+      - key: REQUIRE_PERSISTENT_DB
+        value: 'true'
       - key: DATABASE_URL
-        value: sqlite:///database.db
+        sync: false

@@ -6,6 +6,11 @@ from models.user import User, db
 from services.auth_security import (
     clear_login_attempts, issue_device_cookie, known_device_token,
     record_failed_login, record_signup, signup_allowed, too_many_login_attempts,
+    verification_request_allowed, record_verification_request,
+)
+from services.email_verification import (
+    EmailDeliveryError, confirm_verification, is_email_verified,
+    issue_verification, valid_verification,
 )
 
 auth_bp = Blueprint('auth', __name__)
@@ -27,6 +32,17 @@ def login():
         user = User.query.filter_by(email=email).first()
         if user and check_password_hash(user.password, password):
             clear_login_attempts(email)
+            if not is_email_verified(user):
+                session.clear()
+                session['pending_email'] = email
+                if verification_request_allowed(email):
+                    try:
+                        if issue_verification(user):
+                            record_verification_request(email)
+                    except EmailDeliveryError:
+                        flash('Email delivery is temporarily unavailable. Please try resending shortly.', 'danger')
+                flash('Confirm your email before signing in. Check your inbox for the verification link.', 'warning')
+                return redirect(url_for('auth.verification_pending'))
             session.clear()
             session.permanent = True
             login_user(user, remember=True)
@@ -56,7 +72,11 @@ def register():
     if len(password) < 12:
         flash('Password must be at least 12 characters long.', 'danger')
         return redirect(url_for('auth.register'))
-    if len(username) > 100 or len(email) > 150 or len(password) > 1024 or '@' not in email:
+    if (
+        len(username) > 100 or len(email) > 150 or len(password) > 1024
+        or email.count('@') != 1 or any(char.isspace() or ord(char) < 32 for char in email)
+        or not all(email.split('@')) or '.' not in email.rsplit('@', 1)[1]
+    ):
         flash('Please check your account details and try again.', 'danger')
         return redirect(url_for('auth.register'))
     token = known_device_token()
@@ -71,10 +91,55 @@ def register():
     db.session.flush()
     record_signup(user, token)
     session.clear()
-    session.permanent = True
-    login_user(user, remember=True)
-    flash('Account created successfully.', 'success')
-    return redirect(url_for('dashboard.dashboard'))
+    session['pending_email'] = email
+    try:
+        issue_verification(user)
+        record_verification_request(email)
+        flash('Account created. Check your email for a verification link before logging in.', 'success')
+    except EmailDeliveryError:
+        flash('Account created, but the verification email could not be sent. Please try resending shortly.', 'danger')
+    return redirect(url_for('auth.verification_pending'))
+
+
+@auth_bp.route('/verification-pending')
+def verification_pending():
+    return render_template('auth/verification_pending.html', pending_email=session.get('pending_email', ''))
+
+
+@auth_bp.route('/resend-verification', methods=['POST'])
+def resend_verification():
+    email = (request.form.get('email') or '').strip().lower()
+    if email and len(email) <= 150 and verification_request_allowed(email):
+        record_verification_request(email)
+        user = User.query.filter_by(email=email).first()
+        if user and not is_email_verified(user):
+            try:
+                issue_verification(user)
+            except EmailDeliveryError:
+                pass
+    flash('If this account needs verification, a link will be sent when eligible. Check your inbox and spam folder.', 'success')
+    return redirect(url_for('auth.verification_pending'))
+
+
+@auth_bp.route('/verify-email/<token>')
+def verify_email_link(token):
+    if not valid_verification(token):
+        flash('This verification link is invalid or expired. Request a new one.', 'danger')
+        return redirect(url_for('auth.verification_pending'))
+    response = make_response(render_template('auth/verify_email.html', token=token))
+    response.headers['Referrer-Policy'] = 'no-referrer'
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
+@auth_bp.route('/verify-email', methods=['POST'])
+def verify_email():
+    if confirm_verification(request.form.get('token', '')):
+        session.clear()
+        flash('Email verified. You can now log in.', 'success')
+        return redirect(url_for('auth.login'))
+    flash('This verification link is invalid or expired. Request a new one.', 'danger')
+    return redirect(url_for('auth.verification_pending'))
 
 
 @auth_bp.route('/logout', methods=['POST'])
@@ -83,4 +148,4 @@ def logout():
     session.clear()
     logout_user()
     flash('You have been logged out.', 'info')
-    return redirect(url_for('home'))
+    return redirect(url_for('auth.login'))

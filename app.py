@@ -3,12 +3,13 @@ import hmac
 import secrets
 
 from flask import Flask, abort, jsonify, redirect, render_template, request, session, url_for
-from flask_login import LoginManager, current_user
+from flask_login import LoginManager, current_user, logout_user
 
 from config import Config
 from models.user import User, db
 from services.auth_security import record_tool_use, tool_limit_reached
 from services.gemini_service import is_gemini_configured
+from services.email_verification import is_email_verified
 
 app = Flask(__name__)
 app.config.from_object(Config)
@@ -44,6 +45,10 @@ def inject_csrf_token():
 
 @app.before_request
 def protect_tools_and_forms():
+    if current_user.is_authenticated and not is_email_verified(current_user):
+        logout_user()
+        session.clear()
+        return redirect(url_for('auth.login'))
     if request.blueprint in PROTECTED_BLUEPRINTS and not current_user.is_authenticated:
         return login_manager.unauthorized()
     if request.method in {'POST', 'PUT', 'PATCH', 'DELETE'}:

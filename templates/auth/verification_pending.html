@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+{% block title %}Check your email | Pro Brainy AI{% endblock %}
+{% block topbar_title %}Email verification{% endblock %}
+
+{% block content %}
+<div class="auth-container">
+    <h1>Check your inbox</h1>
+    <p class="lead">Open the verification link we sent to your email address. Your tools unlock after you confirm the address and log in.</p>
+    <form method="POST" action="{{ url_for('auth.resend_verification') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <div class="form-group">
+            <label for="email">Email address</label>
+            <input id="email" type="email" name="email" value="{{ pending_email }}" placeholder="you@example.com" required>
+        </div>
+        <button type="submit">Resend verification email</button>
+    </form>
+    <p class="auth-switch">Already confirmed? <a href="{{ url_for('auth.login') }}">Log in →</a></p>
+</div>
+{% endblock %}

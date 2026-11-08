@@ -119,3 +119,17 @@ def record_tool_use(user_id):
     _prune_attempts()
     db.session.add(AuthAttempt(scope='tool', key_hash=_hash('user:' + str(user_id))))
     db.session.commit()
+
+
+def verification_request_allowed(email):
+    return (
+        _recent_count('verify_email', 'email:' + email, 24 * 60) < 5
+        and _recent_count('verify_ip', 'ip:' + (request.remote_addr or ''), 60) < 10
+    )
+
+
+def record_verification_request(email):
+    _prune_attempts()
+    db.session.add(AuthAttempt(scope='verify_email', key_hash=_hash('email:' + email)))
+    db.session.add(AuthAttempt(scope='verify_ip', key_hash=_hash('ip:' + (request.remote_addr or ''))))
+    db.session.commit()

@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block title %}Confirm email | Pro Brainy AI{% endblock %}
+{% block topbar_title %}Confirm your email{% endblock %}
+
+{% block content %}
+<div class="auth-container">
+    <h1>One last step</h1>
+    <p class="lead">Confirm that you own this email address to activate your Pro Brainy AI account.</p>
+    <form method="POST" action="{{ url_for('auth.verify_email') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="token" value="{{ token }}">
+        <button type="submit">Verify email address</button>
+    </form>
+</div>
+{% endblock %}
