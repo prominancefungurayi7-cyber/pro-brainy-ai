@@ -46,8 +46,8 @@ def inject_csrf_token():
 @app.before_request
 def protect_tools_and_forms():
     if current_user.is_authenticated and not is_email_verified(current_user):
-        logout_user()
         session.clear()
+        logout_user()
         return redirect(url_for('auth.login'))
     if request.blueprint in PROTECTED_BLUEPRINTS and not current_user.is_authenticated:
         return login_manager.unauthorized()
