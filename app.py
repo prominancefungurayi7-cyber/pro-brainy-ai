@@ -160,10 +160,11 @@ if app.config['AUTO_CREATE_TABLES']:
     with app.app_context():
         db.create_all()
 
-if os.getenv('OWNER_EMAIL') and os.getenv('OWNER_PASSWORD') and not app.config['TESTING']:
+from commands import ensure_owner_quietly, owner_configured  # noqa: E402
+
+if owner_configured() and not app.config['TESTING']:
     # Also done by `flask release`; repeated here so the owner account exists
     # on any deployment, even one whose deploy step was not configured.
-    from commands import ensure_owner_quietly
 
     with app.app_context():
         ensure_owner_quietly(app.logger)

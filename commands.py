@@ -21,27 +21,41 @@ def _user(email):
     return user
 
 
-def ensure_owner(email, username, password):
+def _claim_existing():
+    return os.getenv('OWNER_CLAIM_EXISTING', '').strip().lower() in {'1', 'true', 'yes'}
+
+
+def _password_matches(stored_hash, password):
+    """Exact match, or the same password with stray spaces from copy-paste removed."""
+    return any(candidate and check_password_hash(stored_hash, candidate)
+               for candidate in dict.fromkeys((password, password.strip())))
+
+
+def ensure_owner(email, username, password, claim_existing=False):
     """Create the owner account, or mark an existing one unlimited.
 
     An existing account is only upgraded if the password matches, so someone
     who registered the owner's email first cannot gain unlimited credits.
+    ``claim_existing`` skips that check: the server admin (who alone can set
+    OWNER_CLAIM_EXISTING) confirms they created the account with that email.
     Returns a short description of what happened.
     """
     email = email.strip().lower()
-    if len(password) < 12:
-        raise click.ClickException('The owner password must be at least 12 characters.')
+    password = password or ''
     user = User.query.filter_by(email=email).first()
     if user is None:
+        if len(password.strip()) < 12:
+            raise click.ClickException('The owner password must be at least 12 characters.')
         user = User(username=username.strip() or email.split('@')[0], email=email,
-                    password=generate_password_hash(password), unlimited=True)
+                    password=generate_password_hash(password.strip()), unlimited=True)
         db.session.add(user)
         db.session.commit()
         return 'created'
-    if not check_password_hash(user.password, password):
+    if not claim_existing and not _password_matches(user.password, password):
         raise click.ClickException(
-            'An account with this email exists but the password does not match. '
-            'It was not changed. Use `users set-unlimited` after checking who owns it.'
+            'An account with this email exists but OWNER_PASSWORD does not match its password. '
+            'It was not changed. If you created that account yourself, set '
+            'OWNER_CLAIM_EXISTING=true (or run `users set-unlimited EMAIL`).'
         )
     if not user.unlimited:
         user.unlimited = True
@@ -50,15 +64,21 @@ def ensure_owner(email, username, password):
     return 'unchanged'
 
 
+def owner_configured():
+    """True when the environment asks for an owner account."""
+    return bool(os.getenv('OWNER_EMAIL', '').strip()
+                and (os.getenv('OWNER_PASSWORD') or _claim_existing()))
+
+
 def ensure_owner_quietly(logger):
     """Start-up version of ensure-owner: never stops the app from booting."""
     from sqlalchemy.exc import IntegrityError, OperationalError, ProgrammingError
 
     try:
         result = ensure_owner(os.environ['OWNER_EMAIL'], os.getenv('OWNER_USERNAME', ''),
-                              os.environ['OWNER_PASSWORD'])
-        if result != 'unchanged':
-            logger.info('Owner account %s', result)
+                              os.getenv('OWNER_PASSWORD', ''), claim_existing=_claim_existing())
+        # Logged as a warning so it always appears in the hosting logs.
+        logger.warning('Owner account %s: %s is unlimited', result, os.environ['OWNER_EMAIL'].strip().lower())
     except IntegrityError:
         db.session.rollback()  # another worker created it at the same moment
     except (OperationalError, ProgrammingError):
@@ -81,12 +101,11 @@ def register_commands(app):
         _ensure_owner_from_env()
 
     def _ensure_owner_from_env():
-        email = os.getenv('OWNER_EMAIL', '').strip()
-        password = os.getenv('OWNER_PASSWORD', '')
-        if not email or not password:
+        if not owner_configured():
             click.echo('OWNER_EMAIL/OWNER_PASSWORD not set: skipping owner account.')
             return
-        result = ensure_owner(email, os.getenv('OWNER_USERNAME', ''), password)
+        result = ensure_owner(os.environ['OWNER_EMAIL'], os.getenv('OWNER_USERNAME', ''),
+                              os.getenv('OWNER_PASSWORD', ''), claim_existing=_claim_existing())
         click.echo(f'Owner account {result}.')
 
     @users.command('ensure-owner')

@@ -313,6 +313,36 @@ class OwnerCommandTests(unittest.TestCase):
                 ensure_owner('owner@example.com', 'Owner', 'a-long-owner-password')
             self.assertFalse(User.query.filter_by(email='owner@example.com').one().unlimited)
 
+    def test_owner_who_signed_up_first_is_upgraded_and_keeps_the_account(self):
+        client = app.test_client()
+        register_client(client, email='owner@example.com')  # password securepass123
+        with app.app_context():
+            user_id = User.query.filter_by(email='owner@example.com').one().id
+            # A stray space pasted into the hosting settings does not matter.
+            self.assertEqual(ensure_owner('owner@example.com', 'Owner', ' securepass123 '), 'upgraded')
+            owner = User.query.filter_by(email='owner@example.com').one()
+            self.assertTrue(owner.unlimited)
+            self.assertEqual(owner.id, user_id)
+        self.assertIn(b'Unlimited credits', client.get('/dashboard').data)
+
+    def test_admin_can_claim_an_existing_account_without_its_password(self):
+        import logging
+        from unittest.mock import patch as env_patch
+        from commands import ensure_owner_quietly, owner_configured
+
+        client = app.test_client()
+        register_client(client, email='owner@example.com')
+        env = {'OWNER_EMAIL': 'Owner@Example.com', 'OWNER_CLAIM_EXISTING': 'true', 'OWNER_PASSWORD': ''}
+        with env_patch.dict('os.environ', env), app.app_context():
+            self.assertTrue(owner_configured())
+            with self.assertLogs(logging.getLogger('owner-test'), 'WARNING') as logs:
+                ensure_owner_quietly(logging.getLogger('owner-test'))
+            self.assertIn('upgraded', logs.output[0])
+            self.assertTrue(User.query.filter_by(email='owner@example.com').one().unlimited)
+        with env_patch.dict('os.environ', {'OWNER_EMAIL': 'x@example.com', 'OWNER_PASSWORD': '',
+                                           'OWNER_CLAIM_EXISTING': ''}):
+            self.assertFalse(owner_configured())
+
     def test_cli_commands(self):
         runner = app.test_cli_runner()
         result = runner.invoke(args=['users', 'ensure-owner'], env={'OWNER_EMAIL': '', 'OWNER_PASSWORD': ''})
