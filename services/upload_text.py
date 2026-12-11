@@ -31,11 +31,12 @@ def _paragraphs_in_order(container):
         if isinstance(block, docx.text.paragraph.Paragraph):
             yield block
         else:
+            # Keep the elements: id() of a freed lxml proxy can be reused.
             seen_cells = set()
             for row in block.rows:
                 for cell in row.cells:
-                    if id(cell._tc) not in seen_cells:
-                        seen_cells.add(id(cell._tc))
+                    if cell._tc not in seen_cells:
+                        seen_cells.add(cell._tc)
                         yield from _paragraphs_in_order(cell)
 
 

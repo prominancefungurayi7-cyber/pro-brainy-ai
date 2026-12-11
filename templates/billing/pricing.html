@@ -1,0 +1,84 @@
+{% extends 'base.html' %}
+{% block title %}Credits | Pro Brainy AI{% endblock %}
+{% block topbar_title %}Credits{% endblock %}
+
+{% block content %}
+<div class="tool-container pricing">
+    <h1>Credits</h1>
+    <p class="lead">
+        {% if balance is none %}Your account has unlimited credits.
+        {% else %}You have <strong>{{ '{:,}'.format(balance) }}</strong> credits. 1 credit humanizes 1 word in Standard mode.{% endif %}
+    </p>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}<p class="flash {{ category }}" role="alert">{{ message }}</p>{% endfor %}
+    {% endwith %}
+
+    {% if balance is not none %}
+    <form method="POST" action="{{ url_for('billing.checkout') }}" class="credit-checkout">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <fieldset class="plan-grid">
+            <legend class="visually-hidden">Choose a credit pack</legend>
+            {% for pack in packs.values() %}
+            <label class="plan-card pack-option">
+                <input type="radio" name="pack" value="{{ pack.code }}"{% if loop.first %} checked{% endif %}>
+                <span class="pack-name">{{ pack.name }}</span>
+                <span class="plan-price">${{ '%.2f'|format(pack.price) }}</span>
+                <span class="pack-credits">{{ '{:,}'.format(pack.credits) }} credits</span>
+                <span class="muted">About {{ '{:,}'.format(pack.credits) }} words humanized, or {{ '{:,}'.format(pack.credits // 2) }} in Deep mode. ${{ pack.per_thousand }} per 1,000 credits.</span>
+            </label>
+            {% endfor %}
+        </fieldset>
+        {% if enabled %}
+        <div class="checkout-form">
+            <fieldset>
+                <legend>Pay with</legend>
+                <label><input type="radio" name="method" value="ecocash" checked> EcoCash</label>
+                <label><input type="radio" name="method" value="onemoney"> OneMoney</label>
+                <label><input type="radio" name="method" value="web"> Card or other (Paynow page)</label>
+            </fieldset>
+            <div class="form-group">
+                <label for="phone">Mobile number (EcoCash or OneMoney)</label>
+                <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="0771234567" maxlength="16">
+            </div>
+            <button type="submit">Buy credits</button>
+            <p class="muted">One-off payment processed by Paynow. Credits never expire and are added as soon as Paynow confirms the payment.</p>
+        </div>
+        {% else %}
+        <p class="muted">Online payments are not available yet.</p>
+        {% endif %}
+    </form>
+    {% endif %}
+
+    <section class="output-box">
+        <h2>What each tool costs</h2>
+        <table class="price-table">
+            <tbody>
+            {% for label, price in price_list %}
+                <tr><th scope="row">{{ label }}</th><td>{{ price }}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        <p class="muted">You see the word count and the exact cost before you run a tool. For Word files you pay only for the paragraphs that are rewritten: headings, short labels and table cells left as written are free. If a request fails, its credits are returned automatically.</p>
+    </section>
+
+    {% if transactions %}
+    <section class="output-box">
+        <h2>Recent activity</h2>
+        <table class="price-table">
+            <thead><tr><th scope="col">Date</th><th scope="col">Activity</th><th scope="col">Credits</th><th scope="col">Balance</th></tr></thead>
+            <tbody>
+            {% for entry in transactions %}
+                <tr>
+                    <td>{{ entry.created_at.strftime('%d %b %Y %H:%M') }}</td>
+                    <td>{{ activity_label(entry) }}</td>
+                    <td class="{{ 'credit-plus' if entry.delta > 0 else '' }}">{{ '{:+,}'.format(entry.delta) if entry.delta else '0' }}</td>
+                    <td>{{ 'Unlimited' if balance is none else '{:,}'.format(entry.balance_after) }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </section>
+    {% endif %}
+</div>
+{% endblock %}

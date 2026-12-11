@@ -1,107 +1,30 @@
-import base64
-import hashlib
-import json
-import logging
-from queue import Empty, Queue
-from threading import BoundedSemaphore, Event, Thread
 from io import BytesIO
-from flask import Blueprint, Response, g, render_template, request, send_file, stream_with_context
+
+from flask import Blueprint, g, render_template, request, send_file
 from werkzeug.utils import secure_filename
-from services.humanizer_service import (
-    DocumentHumanizationError, humanize_docx,
-    humanize_docx_progress, humanize_text,
-)
-from models.user import db
-from services.auth_security import refund_tool_reservation
+
+from routes.credit_routes import PAYMENT_REQUIRED, take_credits
+from routes.jobs_routes import queue_word_document
+from services.credits import count_words, humanizer_tool, quote_words
+from services.humanizer_service import HUMANIZE, DocumentHumanizationError, humanize_text
 from services.upload_text import UploadTextError, check_text_length, read_uploaded_text
 
 
 humanizer_bp = Blueprint('humanizer', __name__)
-STREAM_KEEPALIVE_SECONDS = 15
-# Gunicorn has two request threads on Render. A document job may occupy one
-# stream for minutes, so always leave a thread available for health and login.
-_DOCX_JOB_SLOTS = BoundedSemaphore(1)
 
 
-def _event(payload):
-    return 'data: ' + json.dumps(payload, separators=(',', ':')) + '\n\n'
-
-
-def _refund(reservation_id):
-    # A streamed job is charged up front; give the use back when it fails.
-    if reservation_id is None:
-        return
-    try:
-        refund_tool_reservation(reservation_id)
-    except Exception:
-        db.session.rollback()
-        logging.getLogger(__name__).exception('Could not refund a failed document job')
-
-
-def _stream_docx(content, download_name, thorough=False, reservation_id=None):
-    if not _DOCX_JOB_SLOTS.acquire(blocking=False):
-        _refund(reservation_id)
-        yield _event({'type': 'error', 'message': 'Document processing is busy. Please try again shortly.'})
-        return
-    updates = Queue()
-    cancelled = Event()
-
-    def process_document():
-        try:
-            for update in humanize_docx_progress(content, thorough):
-                if cancelled.is_set():
-                    break
-                updates.put(update)
-        except Exception as exc:
-            if not cancelled.is_set():
-                updates.put(exc)
-        finally:
-            updates.put(None)
-            _DOCX_JOB_SLOTS.release()
-
-    # Gemini can spend longer than a proxy's idle timeout on one batch.
-    # Keep the response active while that work runs in a separate thread.
-    try:
-        Thread(target=process_document, daemon=True, name='docx-humanizer').start()
-    except Exception:
-        _DOCX_JOB_SLOTS.release()
-        raise
-    try:
-        while True:
-            try:
-                update = updates.get(timeout=STREAM_KEEPALIVE_SECONDS)
-            except Empty:
-                yield ': keep-alive\n\n'
-                continue
-            if update is None:
-                break
-            if isinstance(update, Exception):
-                raise update
-            if update['type'] == 'progress':
-                yield _event(update)
-                continue
-            output = update['file']
-            file_bytes = output.getbuffer()
-            yield _event({
-                'type': 'file-start', 'filename': download_name,
-                'size': len(file_bytes), 'sha256': hashlib.sha256(file_bytes).hexdigest(),
-            })
-            del file_bytes
-            while chunk := output.read(48 * 1024):
-                yield _event({
-                    'type': 'file-chunk',
-                    'data': base64.b64encode(chunk).decode('ascii'),
-                })
-            yield _event({'type': 'complete', 'percent': 100})
-    except DocumentHumanizationError as exc:
-        _refund(reservation_id)
-        yield _event({'type': 'error', 'message': str(exc)})
-    except Exception:
-        logging.getLogger(__name__).exception('Document humanization stream failed')
-        _refund(reservation_id)
-        yield _event({'type': 'error', 'message': 'The document could not be completed. Please try again.'})
-    finally:
-        cancelled.set()
+def rewrite_summary(output, verb):
+    """One line saying how much of the text changed, e.g. 'Rewrote 4 of 6 paragraphs.'"""
+    parts = []
+    changed = getattr(output, 'changed_paragraphs', None)
+    total = getattr(output, 'total_paragraphs', None)
+    if changed is not None and total and total > 1:
+        parts.append(f'{verb} {changed} of {total} paragraphs.')
+    unchanged = getattr(output, 'unchanged_sections', 0)
+    if unchanged:
+        parts.append(f'{unchanged} of {output.total_sections} sections could not be changed '
+                     'without altering facts or wording, so they were kept exactly as you wrote them.')
+    return ' '.join(parts) or None
 
 
 @humanizer_bp.route('/humanizer', methods=['GET', 'POST'])
@@ -115,39 +38,11 @@ def humanizer():
         thorough = request.form.get('quality') == 'thorough'
         uploaded_file = request.files.get('file')
         if uploaded_file and uploaded_file.filename.lower().endswith('.docx'):
-            content = uploaded_file.read()
             safe_name = secure_filename(uploaded_file.filename) or 'document.docx'
-            download_name = f'{safe_name[:-5]}_humanized.docx'
-            if 'text/event-stream' in request.headers.get('Accept', ''):
-                g.tool_streaming = True
-                response = Response(
-                    stream_with_context(_stream_docx(
-                        content, download_name, thorough,
-                        reservation_id=getattr(g, 'tool_reservation_id', None),
-                    )),
-                    mimetype='text/event-stream',
-                )
-                response.headers['Cache-Control'] = 'no-store'
-                response.headers['X-Accel-Buffering'] = 'no'
-                response.headers['X-Content-Type-Options'] = 'nosniff'
-                return response
-            if not _DOCX_JOB_SLOTS.acquire(blocking=False):
-                return render_template(
-                    'tools/humanizer.html',
-                    error='Document processing is busy. Please try again shortly.',
-                ), 429
-            try:
-                processed = humanize_docx(content, thorough)
-            except DocumentHumanizationError as exc:
-                return render_template('tools/humanizer.html', error=str(exc)), 422
-            finally:
-                _DOCX_JOB_SLOTS.release()
-            g.tool_generated = True
-            return send_file(
-                processed,
-                as_attachment=True,
-                download_name=download_name,
-                mimetype='application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            return queue_word_document(
+                tool='humanizer', uploaded_file=uploaded_file,
+                download_name=f'{safe_name[:-5] or "document"}_humanized.docx',
+                mode=HUMANIZE, thorough=thorough, error_template='tools/humanizer.html',
             )
         try:
             user_text = (
@@ -161,15 +56,14 @@ def humanizer():
         orig_filename = (uploaded_file.filename if uploaded_file and uploaded_file.filename else None)
 
         if error is None and user_text and user_text.strip():
+            words = count_words(user_text)
+            problem = take_credits(humanizer_tool(thorough), quote_words(humanizer_tool(thorough), words), words)
+            if problem:
+                return render_template('tools/humanizer.html', error=problem), PAYMENT_REQUIRED
             try:
                 output = humanize_text(user_text.strip(), thorough)
                 g.tool_generated = True
-                unchanged = getattr(output, 'unchanged_sections', 0)
-                if unchanged:
-                    notice = (
-                        f'{unchanged} of {output.total_sections} sections could not be rewritten '
-                        'without changing facts, so they were kept exactly as you wrote them.'
-                    )
+                notice = rewrite_summary(output, 'Rewrote')
             except DocumentHumanizationError as exc:
                 error = str(exc)
         elif error is None:

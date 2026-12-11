@@ -1,0 +1,29 @@
+{% extends 'base.html' %}
+{% block title %}Payment | Pro Brainy AI{% endblock %}
+{% block topbar_title %}Payment{% endblock %}
+{% block head %}{% if payment.status in ('created', 'sent') %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
+
+{% block content %}
+<div class="tool-container">
+    <h1>Payment {{ payment.reference }}</h1>
+    {% if payment.status == 'paid' %}
+    <div class="output-box" role="status">
+        <h2>Payment received</h2>
+        <p>Thank you. {{ '{:,}'.format(payment.credits) }} credits were added to your account.{% if credit_balance is not none %} Your balance is {{ '{:,}'.format(credit_balance) }} credits.{% endif %}</p>
+        <p><a class="btn" href="{{ url_for('dashboard.dashboard') }}">Go to your tools</a></p>
+    </div>
+    {% elif payment.status in ('failed', 'cancelled') %}
+    <p class="flash danger" role="alert">This payment was not completed{% if payment.status == 'cancelled' %} (cancelled){% endif %}. No credits were charged or added.</p>
+    <p><a class="btn" href="{{ url_for('billing.pricing') }}">Try again</a></p>
+    {% else %}
+    <div class="humanizer-progress" role="status" aria-live="polite">
+        <div class="humanizer-progress-heading"><strong>Waiting for your payment</strong></div>
+        <p>
+            {% if payment.method in ('ecocash', 'onemoney') %}Check your phone ({{ payment.phone }}) and enter your PIN to approve ${{ '%.2f'|format(payment.amount_cents / 100) }}.
+            {% else %}Finish the payment on the Paynow page.{% endif %}
+            This page updates by itself.
+        </p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

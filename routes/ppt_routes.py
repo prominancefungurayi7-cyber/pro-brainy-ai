@@ -1,4 +1,6 @@
 from flask import Blueprint, g, jsonify, render_template, request, send_file
+from routes.credit_routes import PAYMENT_REQUIRED, take_credits
+from services.credits import quote_slides
 from services.gemini_service import GeminiGenerationError
 from services.ppt_service import build_presentation_pptx, generate_presentation
 from werkzeug.utils import secure_filename
@@ -15,6 +17,11 @@ def ppt_download():
         slide_count = int(request.form.get('slides') or 5)
         if not 3 <= slide_count <= 12:
             raise ValueError('Choose 3 to 12 slides.')
+        problem = take_credits('ppt_download', quote_slides('ppt_download', slide_count))
+        if problem:
+            if request.accept_mimetypes.best == 'application/json':
+                return jsonify({'error': problem}), PAYMENT_REQUIRED
+            return render_template('tools/ppt_generator.html', error=problem), PAYMENT_REQUIRED
         output = build_presentation_pptx(
             topic, audience, slide_count, detail_level,
             include_diagrams=request.form.get('include_diagrams') == 'on',
@@ -48,6 +55,9 @@ def ppt_generator():
         if len(topic) > 500 or len(audience or '') > 200:
             error, status = 'Keep the topic to 500 characters and the audience to 200 or fewer.', 422
         elif topic:
+            problem = take_credits('ppt', quote_slides('ppt', slides))
+            if problem:
+                return render_template('tools/ppt_generator.html', error=problem), PAYMENT_REQUIRED
             try:
                 output = generate_presentation(topic, audience, slides)
                 g.tool_generated = True

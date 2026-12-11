@@ -7,7 +7,7 @@
 <div class="tool-container">
     <h1>Summarizer</h1>
 
-    <form method="POST">
+    <form method="POST" data-credit-tool="summarizer">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
         <div class="form-group">
             <label for="text">Text to summarize</label>
@@ -20,6 +20,7 @@
                 <option value="detailed"{% if request.form.get('style') == 'detailed' %} selected{% endif %}>Detailed</option>
             </select>
         </div>
+        <p class="cost-estimate" data-cost-estimate aria-live="polite" hidden></p>
         <button type="submit">Summarize</button>
     </form>
 

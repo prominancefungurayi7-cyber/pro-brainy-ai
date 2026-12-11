@@ -33,6 +33,13 @@ AI_VOCABULARY = (
     'the power of', 'the importance of', 'in summary', 'in conclusion',
     'to sum up', 'ultimately,', 'overall,', 'navigate', 'resonate', 'resonates',
     'streamline', 'streamlines', 'streamlining', 'bustling', 'vibrant',
+    # Inflated academic register that detectors and readers flag as generated.
+    'profound', 'profoundly', 'exacerbate', 'exacerbating', 'utilize', 'utilise',
+    'utilizing', 'utilising', 'facilitate', 'facilitating', 'thereby', 'nuanced',
+    'encompass', 'encompassing', 'bolster', 'bolstering', 'cornerstone', 'catalyst',
+    'garner', 'endeavor', 'endeavour', 'amidst', 'drastically', 'acutely',
+    'exceptionally', 'inextricably', 'precipitate', 'engender', 'engenders',
+    'a critical role', 'a key role', 'serves as', 'serving as',
 )
 
 # Transitions that models stack at the start of sentences.
@@ -72,9 +79,14 @@ NATURAL_WRITING_RULES = (
     '(a word used in its literal or technical sense, such as "vital signs", may stay). '
     'Do not open sentences with stock transitions such as Furthermore, Moreover, Additionally, '
     'Consequently, Ultimately or Overall; connect ideas through the sentences themselves. '
-    'Avoid reflexive lists of three, "not only ... but also" constructions, em-dash chains, '
+    'Avoid reflexive lists of three, "not only ... but also" constructions, '
     'rhetorical questions that you answer yourself, and a summarising sentence at the end of '
-    'every paragraph. '
+    'every paragraph. Do not use em dashes; use commas, full stops, colons or brackets. '
+    'Avoid inflated words such as profound, exacerbate, utilize, facilitate, thereby, '
+    'bolster, cornerstone, drastically and acutely when a plain word says the same. '
+    'Keep the logic between sentences visible: keep or add words such as because, so, '
+    'but, although, which and when where the original links two ideas, instead of '
+    'chopping the text into a string of short separate statements. '
 )
 
 HUMANIZE_RULES = (
@@ -152,8 +164,9 @@ def humanness_score(source, candidate):
     score -= 1.5 * len(tells['openers'])
     score -= 0.75 * max(0, tells['triads'] - 1)
     score -= 1.0 * tells['not_only']
-    score -= 0.5 * max(0, tells['em_dashes'] - source_tells['em_dashes'])
+    score -= 1.0 * max(0, tells['em_dashes'] - source_tells['em_dashes'])
     score -= 1.0 if tells['uniform_rhythm'] else 0.0
+    score -= 2.0 if is_choppy(source, candidate) else 0.0
     score += min(burstiness(candidate), 0.8) * 2.5
 
     source_words = max(1, _word_count(source))
@@ -184,10 +197,29 @@ def length_is_faithful(source, candidate, *, low=0.7, high=1.6):
     return words >= low * content_word_count(source) and words <= high * source_words
 
 
-def revision_notes(text):
+def _mean_sentence_words(text):
+    lengths = [_word_count(sentence) for sentence in sentences(text)]
+    return statistics.mean(lengths) if lengths else 0.0
+
+
+def is_choppy(source, text):
+    """True when a rewrite broke flowing prose into a run of short statements."""
+    if source is None or len(sentences(text)) < 4:
+        return False
+    before, after = _mean_sentence_words(source), _mean_sentence_words(text)
+    return after < 11 and before >= 15 and after < 0.6 * before
+
+
+def revision_notes(text, source=None):
     """Plain-language list of the tells still present, or '' when there are none worth fixing."""
     tells = ai_tells(text)
     notes = []
+    if tells['em_dashes'] > (ai_tells(source)['em_dashes'] if source is not None else 0):
+        notes.append('replace the em dashes with commas, full stops, colons or brackets')
+    if is_choppy(source, text):
+        notes.append('the text is broken into too many short statements; join related '
+                     'sentences with words such as because, so, which or although so the '
+                     'reasoning flows, while keeping some short sentences for variety')
     if tells['vocabulary']:
         notes.append('replace these overused words or phrases unless one is used literally '
                      'or as a technical term: ' + ', '.join(tells['vocabulary'][:15]))
@@ -200,3 +232,50 @@ def revision_notes(text):
     if tells['uniform_rhythm']:
         notes.append('the sentences are all a similar length; mix short and long sentences')
     return '; '.join(notes)
+
+
+# Proofreading must fix the writer's text, not replace it with model prose.
+GRAMMAR_RULES = (
+    'Fix spelling, grammar, punctuation, capitalisation, agreement and tense errors. '
+    'If a sentence does not make sense (a missing or wrong word, a broken or run-on '
+    "structure), repair it with the smallest change that makes the writer's intended "
+    'meaning clear. Leave sentences that are already correct exactly as they are. '
+    "This is proofreading, not a rewrite: keep the writer's own words, voice, sentence "
+    'lengths and level of formality. Do not rephrase for style, do not add, remove or '
+    'reorder ideas, and do not add introductions, summaries or transitions. Do not '
+    'introduce stock transitions (Furthermore, Moreover, Additionally, In conclusion), em '
+    'dashes, or words such as delve, crucial, vital, robust, leverage, foster, seamless, '
+    'pivotal, showcase or tapestry unless the text already uses them. Keep names, numbers, '
+    'citations, quotations and the degree of certainty unchanged. '
+)
+
+
+def introduced_tells(source, candidate):
+    """Machine-writing patterns present in candidate that the source did not have."""
+    before, after = ai_tells(source), ai_tells(candidate)
+    found = [word for word in after['vocabulary'] if word not in before['vocabulary']]
+    found += [opener for opener in after['openers'] if opener not in before['openers']]
+    if after['em_dashes'] > before['em_dashes']:
+        found.append('em dashes')
+    if after['not_only'] > before['not_only']:
+        found.append('"not only ... but also"')
+    return found
+
+
+def edit_similarity(source, candidate):
+    """Share of the source's wording kept in candidate, word by word (0 to 1)."""
+    a = _WORD_RE.findall((source or '').casefold())
+    b = _WORD_RE.findall((candidate or '').casefold())
+    if not a and not b:
+        return 1.0
+    return SequenceMatcher(None, a, b, autojunk=False).ratio()
+
+
+def is_light_correction(source, candidate, *, min_similarity=0.6):
+    """True when candidate corrects source without rewriting it or adding AI-style wording."""
+    if introduced_tells(source, candidate):
+        return False
+    source_words, words = _word_count(source), _word_count(candidate)
+    if abs(words - source_words) > max(4, 0.2 * source_words):
+        return False
+    return source_words < 3 or edit_similarity(source, candidate) >= min_similarity

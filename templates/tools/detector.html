@@ -7,7 +7,7 @@
 <div class="tool-container">
     <h1>Writing Style Review</h1>
     <p class="lead">Paste text or upload TXT, PDF or Word.</p>
-    <form method="POST" enctype="multipart/form-data">
+    <form method="POST" enctype="multipart/form-data" data-credit-tool="detector">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
         <div class="form-group">
             <label for="text">Text to analyze</label>
@@ -17,6 +17,7 @@
             <label for="file">Upload file</label>
             <input id="file" type="file" name="file" accept=".txt,.pdf,.docx">
         </div>
+        <p class="cost-estimate" data-cost-estimate aria-live="polite" hidden></p>
         <button type="submit">Analyze Text</button>
     </form>
 

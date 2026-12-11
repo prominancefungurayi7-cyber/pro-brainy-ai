@@ -1,22 +1,106 @@
+# Render Blueprint for Pro Brainy AI.
+#
+#   web     Flask app (Gunicorn). Before each deploy `flask release` migrates
+#           the database and creates the owner account.
+#   worker  Processes Word documents from the Redis queue (python worker.py).
+#   queue   Render Key Value (Redis): document queue and shared state.
+#   db      Managed PostgreSQL: accounts, credits, payments.
+#
+# Paid plans: free web services sleep and free databases expire, which a
+# paid product cannot afford. Secrets marked sync: false are entered once in
+# the Render dashboard (environment group "pro-brainy-shared").
+envVarGroups:
+  - name: pro-brainy-shared
+    envVars:
+      - key: PYTHON_VERSION
+        value: '3.12'
+      - key: SECRET_KEY
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: SENTRY_DSN
+        sync: false
+      - key: PAYNOW_INTEGRATION_ID
+        sync: false
+      - key: PAYNOW_INTEGRATION_KEY
+        sync: false
+      - key: SUPPORT_EMAIL
+        sync: false
+      # The owner account (unlimited credits) is created on deploy from
+      # these. Delete OWNER_PASSWORD after the first successful deploy.
+      - key: OWNER_EMAIL
+        sync: false
+      - key: OWNER_USERNAME
+        sync: false
+      - key: OWNER_PASSWORD
+        sync: false
+      - key: CREDIT_PACKS
+        value: starter:5.00:30000,standard:10.00:65000,plus:20:140000,pro:50:400000
+      - key: FREE_SIGNUP_CREDITS
+        value: '1000'
+      - key: GEMINI_MODELS
+        value: gemini-3.5-flash-lite,gemini-3.1-flash-lite
+      - key: GEMINI_THINKING_LEVEL
+        value: minimal
+
 services:
   - type: web
     name: pro-brainy-ai-toolkit
     runtime: python
     region: oregon
-    plan: free
+    plan: starter
     branch: main
     buildCommand: pip install -r requirements.txt
-    startCommand: gunicorn app:app --workers 1 --threads 2 --timeout 120 --bind 0.0.0.0:$PORT
+    preDeployCommand: flask --app app release
+    startCommand: gunicorn app:app -c gunicorn.conf.py
     healthCheckPath: /health
     autoDeployTrigger: checksPass
     envVars:
-      - key: PYTHON_VERSION
-        value: 3.12
-      - key: GEMINI_API_KEY
-        sync: false
-      - key: SECRET_KEY
-        generateValue: true
+      - fromGroup: pro-brainy-shared
       - key: SESSION_COOKIE_SECURE
         value: 'true'
       - key: DATABASE_URL
-        value: sqlite:///database.db
+        fromDatabase:
+          name: pro-brainy-ai-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: pro-brainy-ai-queue
+          property: connectionString
+
+  - type: worker
+    name: pro-brainy-ai-worker
+    runtime: python
+    region: oregon
+    plan: starter
+    branch: main
+    buildCommand: pip install -r requirements.txt
+    startCommand: python worker.py
+    autoDeployTrigger: checksPass
+    envVars:
+      - fromGroup: pro-brainy-shared
+      - key: DATABASE_URL
+        fromDatabase:
+          name: pro-brainy-ai-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: pro-brainy-ai-queue
+          property: connectionString
+
+  - type: keyvalue
+    name: pro-brainy-ai-queue
+    region: oregon
+    plan: starter
+    # Never drop queued jobs to free memory.
+    maxmemoryPolicy: noeviction
+    ipAllowList: []
+
+databases:
+  - name: pro-brainy-ai-db
+    region: oregon
+    plan: basic-256mb
+    postgresMajorVersion: '16'
+    ipAllowList: []

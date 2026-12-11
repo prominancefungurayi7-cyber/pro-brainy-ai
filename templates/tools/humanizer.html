@@ -7,7 +7,7 @@
 <div class="tool-container">
     <h1>AI Humanizer</h1>
     <p class="lead">Rewrite pasted text or upload a document.</p>
-    <form id="humanizer-form" method="POST" enctype="multipart/form-data">
+    <form id="humanizer-form" method="POST" enctype="multipart/form-data" data-credit-tool="humanizer">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
         <div class="form-group">
             <label for="text">Text to humanize</label>
@@ -24,6 +24,7 @@
                 <option value="thorough"{% if request.form.get('quality') == 'thorough' %} selected{% endif %}>Deep (slower)</option>
             </select>
         </div>
+        <p class="cost-estimate" data-cost-estimate aria-live="polite" hidden></p>
         <button id="humanizer-submit" type="submit">Humanize Text</button>
     </form>
 

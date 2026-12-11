@@ -1,4 +1,6 @@
 from flask import Blueprint, g, render_template, request
+from routes.credit_routes import PAYMENT_REQUIRED, take_credits
+from services.credits import count_words, quote_words
 from services.detector_service import detect_ai
 from services.gemini_service import GeminiGenerationError
 from services.upload_text import UploadTextError, check_text_length, read_uploaded_text
@@ -28,6 +30,10 @@ def detector():
         orig_filename = (uploaded_file.filename if uploaded_file and uploaded_file.filename else None)
 
         if error is None and user_text and user_text.strip():
+            words = count_words(user_text)
+            problem = take_credits('detector', quote_words('detector', words), words)
+            if problem:
+                return render_template('tools/detector.html', error=problem), PAYMENT_REQUIRED
             try:
                 output = detect_ai(user_text.strip())
                 g.tool_generated = True

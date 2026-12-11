@@ -1,4 +1,6 @@
 (() => {
+    // Word documents are processed in the background: submit, poll the job's
+    // status, then download the finished file. Other uploads use the normal form.
     const form = document.getElementById('humanizer-form');
     const fileInput = document.getElementById('file');
     const panel = document.getElementById('humanizer-progress');
@@ -7,6 +9,14 @@
     const status = document.getElementById('humanizer-progress-status');
     const submit = document.getElementById('humanizer-submit');
     if (!form || !fileInput || !panel || !progress || !percent || !status || !submit) return;
+    // The Grammar Fixer reuses this client; its wording comes from data attributes.
+    const copy = form.dataset || {};
+    const busyLabel = copy.busyLabel || 'Humanizing document…';
+    const verb = copy.verb || 'Rewrote';
+    const keptNote = copy.keptNote ||
+        'Headings, short labels, table cells and paragraphs with images or links were left as written.';
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const MAX_POLL_FAILURES = 5;
 
     function showProgress(value, message) {
         const safeValue = Math.max(0, Math.min(100, Number(value) || 0));
@@ -15,29 +25,84 @@
         status.textContent = message;
     }
 
+    function describe(job) {
+        if (job.state === 'queued') return 'Waiting for a free slot. Your document is next in line.';
+        if (job.total) return `Working through ${job.processed || 0} of ${job.total} paragraphs.`;
+        return 'Reading your Word document.';
+    }
+
+    function summary(job) {
+        const rewritten = Number(job.rewritten);
+        const paragraphs = Number(job.paragraphs);
+        if (job.rewritten === null || job.rewritten === undefined || !Number.isFinite(rewritten) || !(paragraphs > 0)) {
+            return 'Complete. Your Word file is downloading.';
+        }
+        return `Complete. ${verb} ${rewritten} of ${paragraphs} paragraphs. Your Word file is downloading.` +
+            (rewritten < paragraphs ? ` ${keptNote}` : '');
+    }
+
+    async function readJson(response) {
+        try {
+            return await response.json();
+        } catch (error) {
+            return {};
+        }
+    }
+
+    function download(url) {
+        const link = document.createElement('a');
+        link.href = url;
+        link.rel = 'noopener';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+    }
+
+    async function poll(job) {
+        let failures = 0;
+        let delay = 1200;
+        while (job.state === 'queued' || job.state === 'running') {
+            showProgress(job.percent, describe(job));
+            await wait(delay);
+            delay = Math.min(delay + 400, 3000);
+            try {
+                const response = await fetch(job.status_url, {
+                    headers: { Accept: 'application/json' },
+                    credentials: 'same-origin',
+                    cache: 'no-store',
+                });
+                if (response.redirected && new URL(response.url).pathname === '/login') {
+                    window.location.assign(response.url);
+                    return null;
+                }
+                if (!response.ok) throw new Error(`status ${response.status}`);
+                job = await readJson(response);
+                failures = 0;
+            } catch (error) {
+                failures += 1;
+                if (failures >= MAX_POLL_FAILURES) {
+                    throw new Error('Lost contact with the server. Your document may still finish: refresh this page to check.');
+                }
+            }
+        }
+        return job;
+    }
+
     form.addEventListener('submit', async (event) => {
         const file = fileInput.files?.[0];
         if (!file || !file.name.toLowerCase().endsWith('.docx')) return;
         event.preventDefault();
         panel.hidden = false;
         panel.classList.remove('is-error');
-        showProgress(0, 'Preparing your Word document.');
+        showProgress(0, 'Uploading your Word document.');
         submit.disabled = true;
         const originalLabel = submit.textContent;
-        submit.textContent = 'Humanizing document…';
-
-        const chunks = [];
-        let filename = 'humanized.docx';
-        let expectedSize = null;
-        let expectedHash = null;
-        let receivedSize = 0;
-        let completed = false;
-        let preservedCount = 0;
+        submit.textContent = busyLabel;
         try {
             const response = await fetch(form.action, {
                 method: 'POST',
                 body: new FormData(form),
-                headers: { Accept: 'text/event-stream' },
+                headers: { Accept: 'application/json' },
                 credentials: 'same-origin',
                 cache: 'no-store',
             });
@@ -46,90 +111,17 @@
                 return;
             }
             if (response.status === 413) throw new Error('This Word file is too large to upload.');
-            if (!response.ok && response.headers.get('Content-Type')?.includes('application/json')) {
-                const payload = await response.json().catch(() => ({}));
-                throw new Error(payload.error || 'The document request failed. Please try again.');
+            const started = await readJson(response);
+            if (!response.ok || !started.status_url) {
+                throw new Error(started.error || 'The document request failed. Please try again.');
             }
-            if (!response.ok || !response.headers.get('Content-Type')?.includes('text/event-stream') || !response.body) {
-                throw new Error('The document request failed. Please try again.');
+            const job = await poll(started);
+            if (!job) return;
+            if (job.state !== 'done' || !job.download_url) {
+                throw new Error(job.error || 'The document could not be completed. Please try again.');
             }
-
-            const reader = response.body.getReader();
-            const decoder = new TextDecoder();
-            let buffer = '';
-            const processFrame = async (frame) => {
-                const data = frame.split(/\r\n|\n|\r/).find((line) => line.startsWith('data: '));
-                if (!data) return;
-                const update = JSON.parse(data.slice(6));
-                if (update.type === 'progress') {
-                    preservedCount = update.preserved || preservedCount;
-                    const detail = update.total
-                        ? `${update.processed} of ${update.total} body paragraphs rewritten.` +
-                          (update.preserved
-                              ? ` ${update.preserved} paragraphs are kept unchanged (complex formatting or facts that could not be safely rewritten).`
-                              : '')
-                        : 'Reading your Word document.';
-                    showProgress(update.percent, detail);
-                } else if (update.type === 'file-start') {
-                    filename = update.filename || filename;
-                    expectedSize = Number(update.size);
-                    expectedHash = update.sha256;
-                    if (!Number.isSafeInteger(expectedSize) || expectedSize <= 0 ||
-                        !/^[a-f0-9]{64}$/i.test(expectedHash || '')) {
-                        throw new Error('The document response was incomplete. Please try again.');
-                    }
-                    showProgress(95, 'Preparing the completed Word file.');
-                } else if (update.type === 'file-chunk') {
-                    if (expectedSize === null) throw new Error('The document arrived out of order. Please try again.');
-                    const binary = atob(update.data);
-                    const bytes = new Uint8Array(binary.length);
-                    for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-                    receivedSize += bytes.length;
-                    if (receivedSize > expectedSize) throw new Error('The document was damaged during transfer. Please try again.');
-                    chunks.push(bytes);
-                } else if (update.type === 'error') {
-                    throw new Error(update.message || 'The document could not be completed.');
-                } else if (update.type === 'complete') {
-                    if (expectedSize === null || receivedSize !== expectedSize || !chunks.length) {
-                        throw new Error('The document was incomplete. Please try again.');
-                    }
-                    const blob = new Blob(chunks, {
-                        type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-                    });
-                    if (globalThis.crypto?.subtle) {
-                        const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
-                        const actualHash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
-                        if (actualHash !== expectedHash.toLowerCase()) {
-                            throw new Error('The document was damaged during transfer. Please try again.');
-                        }
-                    }
-                    const url = URL.createObjectURL(blob);
-                    const link = document.createElement('a');
-                    link.href = url;
-                    link.download = filename;
-                    document.body.appendChild(link);
-                    link.click();
-                    link.remove();
-                    setTimeout(() => URL.revokeObjectURL(url), 60000);
-                    completed = true;
-                    showProgress(100, 'Complete. Your Word file is downloading.' +
-                        (preservedCount ? ` ${preservedCount} paragraphs stayed unchanged.` : ''));
-                }
-            };
-            while (true) {
-                const { value, done } = await reader.read();
-                if (done) break;
-                buffer += decoder.decode(value, { stream: true });
-                let boundary;
-                while ((boundary = /\r\n\r\n|\n\n|\r\r/.exec(buffer)) !== null) {
-                    const frame = buffer.slice(0, boundary.index);
-                    buffer = buffer.slice(boundary.index + boundary[0].length);
-                    await processFrame(frame);
-                }
-            }
-            buffer += decoder.decode();
-            if (buffer.trim()) await processFrame(buffer);
-            if (!completed) throw new Error('The document connection ended before the file was complete.');
+            download(job.download_url);
+            showProgress(100, summary(job));
         } catch (error) {
             panel.classList.add('is-error');
             status.textContent = error.message || 'The document could not be completed. Please try again.';

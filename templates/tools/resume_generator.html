@@ -7,7 +7,7 @@
 <div class="tool-container">
     <h1>Resume Generator</h1>
 
-    <form method="POST">
+    <form method="POST" data-credit-tool="resume">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
         <div class="form-group">
             <label for="name">Full name</label>
@@ -25,6 +25,7 @@
             <label for="skills">Skills</label>
             <textarea id="skills" name="skills" rows="4" placeholder="List your key skills..." required>{{ request.form.get('skills', '') }}</textarea>
         </div>
+        <p class="cost-estimate" data-cost-estimate aria-live="polite" hidden></p>
         <button type="submit">Build Resume</button>
     </form>
 

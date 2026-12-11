@@ -15,6 +15,7 @@
     <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
     <link rel="preload" href="{{ url_for('static', filename='fonts/InterVariable.woff2') }}" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    {% block head %}{% endblock %}
     <script>
         try { if (localStorage.getItem('pro-brainy-sidebar') === 'collapsed') document.documentElement.classList.add('sidebar-collapsed'); } catch (error) {}
     </script>
@@ -56,10 +57,14 @@
             </div>
 
             <div class="sidebar-bottom">
+                {% if current_user.is_authenticated and credit_balance is not none %}
+                <a class="upgrade-link" href="{{ url_for('billing.pricing') }}">{{ icon('sparkles', 16) }}<span class="nav-text">Buy credits</span></a>
+                {% endif %}
+                <p class="legal-links"><a href="{{ url_for('legal.terms') }}">Terms</a><span aria-hidden="true">·</span><a href="{{ url_for('legal.privacy') }}">Privacy</a></p>
                 {% if current_user.is_authenticated %}
                 <div class="account-card" title="Signed in as {{ current_user.username }}">
                     <span class="avatar" aria-hidden="true">{{ current_user.username[:1]|upper }}</span>
-                    <span class="account-copy"><strong>{{ current_user.username }}</strong><small>{{ current_user.subscription|capitalize }} plan</small></span>
+                    <a class="account-copy" href="{{ url_for('billing.pricing') }}" title="Credits and billing"><strong>{{ current_user.username }}</strong><small data-credit-balance="{{ '' if credit_balance is none else credit_balance }}">{% if credit_balance is none %}Unlimited credits{% else %}{{ '{:,}'.format(credit_balance) }} credits{% endif %}</small></a>
                     <form class="logout-form" method="POST" action="{{ url_for('auth.logout') }}">
                         <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                         <button class="icon-button logout-button" type="submit" title="Log out" aria-label="Log out">{{ icon('log-out') }}</button>
@@ -94,11 +99,18 @@
                     </div>
                     {% endif %}
                 {% endwith %}
+                {% if g.get('tool_generated') and g.get('credit_charged') is not none %}
+                <p class="credit-receipt" role="status">{% if credit_balance is none %}Unlimited account: this used {{ '{:,}'.format(g.credit_charged) }} credits, not charged.{% else %}Used {{ '{:,}'.format(g.credit_charged) }} credits. Balance: {{ '{:,}'.format(credit_balance) }} credits.{% endif %}</p>
+                {% endif %}
                 {% block content %}{% endblock %}
             </main>
         </div>
     </div>
     <script defer src="{{ url_for('static', filename='js/sidebar.js') }}"></script>
     <script defer src="{{ url_for('static', filename='js/main.js') }}"></script>
+    {% if current_user.is_authenticated %}
+    <script id="credit-data" type="application/json">{{ {'rates': credit_rates, 'balance': credit_balance, 'estimate_url': url_for('credits.estimate'), 'pricing_url': url_for('billing.pricing')}|tojson }}</script>
+    <script defer src="{{ url_for('static', filename='js/credits.js') }}"></script>
+    {% endif %}
 </body>
 </html>

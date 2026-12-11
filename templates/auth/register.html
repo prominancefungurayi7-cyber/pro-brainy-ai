@@ -21,6 +21,10 @@
         <label for="password">Password</label>
         <input id="password" type="password" name="password" autocomplete="new-password" placeholder="At least 12 characters" minlength="12" required>
     </div>
+    <label class="consent">
+        <input type="checkbox" name="accept_terms" value="on" required>
+        <span>I agree to the <a href="{{ url_for('legal.terms') }}" target="_blank" rel="noopener">Terms of Service</a> and <a href="{{ url_for('legal.privacy') }}" target="_blank" rel="noopener">Privacy Policy</a>.</span>
+    </label>
     <button class="submit-button" type="submit">Create account</button>
 </form>
 <p class="join-prompt">Already have an account? <a href="{{ url_for('auth.login') }}">Sign in</a></p>

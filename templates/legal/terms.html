@@ -1,0 +1,56 @@
+{% extends 'legal/_legal_layout.html' %}
+{% set name = config.BUSINESS_NAME %}
+{% set contact = config.SUPPORT_EMAIL %}
+{% block title %}Terms of Service | {{ name }}{% endblock %}
+{% block topbar_title %}Terms of Service{% endblock %}
+{% block legal %}
+<h1>Terms of Service</h1>
+<p class="muted">Effective 11 December 2026</p>
+
+<p>These terms govern your use of {{ name }} (“the service”, “we”, “us”). By creating an account or using the service you agree to them. If you do not agree, do not use the service.</p>
+
+<h2>1. The service</h2>
+<p>{{ name }} provides AI writing tools, including a rewriting tool (the “humanizer”), a grammar fixer, a writing style review, essay, composition, summary, résumé and presentation tools. Results are produced by an AI model and can contain mistakes. Check every result before you rely on it or share it.</p>
+
+<h2>2. Your account</h2>
+<p>You must give accurate details, keep your password private and are responsible for activity on your account. You must be at least 16 years old, or have the consent of a parent or guardian, to use the service. One person may not create several accounts to get around usage limits.</p>
+
+<h2>3. Acceptable use</h2>
+<p>You may not use the service to:</p>
+<ul>
+    <li>break any law or the rules of your school, university, employer or publisher;</li>
+    <li>submit work as your own where the rules that apply to you forbid AI assistance, or help anyone else do so;</li>
+    <li>create content that is unlawful, defamatory, harassing, sexually exploits minors, or infringes someone else's rights;</li>
+    <li>attack, overload, scrape or reverse engineer the service, or use it to build a competing AI model.</li>
+</ul>
+<p><strong>Academic and workplace rules.</strong> Many institutions limit or forbid the use of AI in assessed work. You are responsible for knowing and following the rules that apply to you. The tools are meant to help you improve your own writing.</p>
+<p><strong>No detection guarantee.</strong> We do not claim or guarantee that any text will pass, avoid or score a particular result on any AI-detection or plagiarism tool.</p>
+
+<h2>4. Your content</h2>
+<p>You keep all rights to the text and files you submit and to the results you receive. You give us permission to process your content only as needed to provide the service. You confirm you have the right to submit it. How we handle it is explained in our <a href="{{ url_for('legal.privacy') }}">Privacy Policy</a>.</p>
+
+<h2>5. Credits, payments and refunds</h2>
+<ul>
+    <li>Tools are paid for with prepaid credits. New accounts receive a small number of free credits. The Credits page lists what each tool costs; each tool shows the word count and the exact number of credits before you run it.</li>
+    <li>Credit packs are one-off purchases priced in US dollars. Payments are processed by Paynow. We do not see or store your card or mobile-money PIN. There is no subscription and nothing renews automatically.</li>
+    <li>Credits are added after Paynow confirms your payment. Purchased credits do not expire while your account is open, cannot be exchanged for cash and cannot be transferred to another account.</li>
+    <li>If a request fails, the credits it used are returned to your balance automatically.</li>
+    <li>If credits you paid for cannot be used because of a fault on our side, contact us within 7 days of payment and we will fix the problem or refund the unused part. Nothing in these terms limits rights you have under consumer-protection law.</li>
+    <li>We may change prices for future purchases and tool costs. A change never removes credits you already hold.</li>
+</ul>
+
+<h2>6. Availability and limits</h2>
+<p>We work to keep the service available but do not promise it will be uninterrupted or error-free. We may set or change usage limits, file size limits and features, and may suspend accounts that break these terms.</p>
+
+<h2>7. Liability</h2>
+<p>The service is provided “as is”. To the extent the law allows, we are not liable for indirect or consequential losses, or for decisions you make based on AI results, and our total liability to you is limited to the amount you paid us in the three months before the claim.</p>
+
+<h2>8. Ending your use</h2>
+<p>You can stop using the service at any time and ask us to delete your account. We may suspend or close an account that breaks these terms or the law.</p>
+
+<h2>9. Changes and law</h2>
+<p>We may update these terms. If a change is significant we will show a notice in the service before it takes effect. These terms are governed by the laws of Zimbabwe.</p>
+
+<h2>10. Contact</h2>
+<p>{% if contact %}Questions about these terms: <a href="mailto:{{ contact }}">{{ contact }}</a>.{% else %}Questions about these terms can be sent through the support contact listed in the service.{% endif %}</p>
+{% endblock %}

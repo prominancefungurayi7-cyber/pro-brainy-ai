@@ -6,26 +6,48 @@
 
 <div class="tool-container">
     <h1>Grammar Fixer</h1>
+    <p class="lead">Fix errors and unclear sentences while keeping your own words.</p>
 
-    <form method="POST">
+    <form id="humanizer-form" method="POST" enctype="multipart/form-data"
+          data-busy-label="Correcting document…" data-verb="Corrected"
+          data-kept-note="Paragraphs with no errors, headings and short labels were left as written." data-credit-tool="grammar">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
         <div class="form-group">
             <label for="text">Text to fix</label>
-            <textarea id="text" name="text" rows="12" placeholder="Paste text here..." required>{{ request.form.get('text', '') }}</textarea>
+            <textarea id="text" name="text" rows="12" maxlength="20000" placeholder="Paste text here...">{{ request.form.get('text', '') }}</textarea>
         </div>
-        <button type="submit">Fix Grammar</button>
+        <div class="form-group">
+            <label for="file">Or upload a file (TXT, PDF, Word)</label>
+            <input id="file" type="file" name="file" accept=".txt,.pdf,.docx">
+        </div>
+        <p class="cost-estimate" data-cost-estimate aria-live="polite" hidden></p>
+        <button id="humanizer-submit" type="submit">Fix Grammar</button>
     </form>
 
-    {% if error %}
-    <p class="flash danger" role="alert">{{ error }}</p>
-    {% endif %}
+    {% if error %}<p class="flash danger" role="alert">{{ error }}</p>{% endif %}
+    {% if notice %}<div class="output-box" role="status">{{ notice }}</div>{% endif %}
+
+    <div id="humanizer-progress" class="humanizer-progress" role="status" aria-live="polite" hidden>
+        <div class="humanizer-progress-heading"><strong>Correcting your document</strong><span id="humanizer-percent">0%</span></div>
+        <progress id="humanizer-progress-bar" max="100" value="0" aria-label="Word document correction progress"></progress>
+        <p id="humanizer-progress-status">Preparing your Word document.</p>
+    </div>
 
     {% if output %}
     <div class="output-box">
         <h2>Corrected Text</h2>
-        <p>{{ output }}</p>
+        <pre>{{ output }}</pre>
+
+        <form method="POST" action="{{ url_for('grammar.grammar_download') }}"{% if auto_download %} data-auto-submit{% endif %}>
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <textarea name="download_content" hidden>{{ output }}</textarea>
+            <input type="hidden" name="download_filename" value="{{ download_name }}">
+            <button type="submit">Download {{ download_name }}</button>
+        </form>
     </div>
     {% endif %}
 </div>
+
+<script defer src="{{ url_for('static', filename='js/humanizer.js') }}"></script>
 
 {% endblock %}

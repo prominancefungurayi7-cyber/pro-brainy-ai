@@ -129,3 +129,11 @@ input:focus { border-color: var(--accent); box-shadow: var(--ring); }
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition-duration: .01ms !important; }
 }
+
+/* Terms consent and legal links */
+.consent { display: flex; align-items: flex-start; gap: 8px; margin: 4px 0 16px; color: var(--text-muted); font-size: 13.5px; line-height: 1.45; }
+.consent input { margin-top: 3px; accent-color: var(--accent); }
+.consent a, .legal-links a { color: var(--accent-text); font-weight: 600; }
+.legal-links { display: flex; justify-content: center; gap: 6px; margin: 20px 0 0; color: var(--text-muted); font-size: 12.5px; }
+.legal-links a { font-weight: 500; text-decoration: none; }
+.legal-links a:hover { text-decoration: underline; }

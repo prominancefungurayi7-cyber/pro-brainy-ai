@@ -123,7 +123,8 @@ h1, h2, h3 { color: var(--text); font-weight: 650; letter-spacing: -.02em; }
     border-radius: 50%; color: var(--accent-text); background: var(--accent-soft);
     font-size: 13px; font-weight: 650;
 }
-.account-copy { display: grid; flex: 1; min-width: 0; line-height: 1.25; }
+.account-copy { display: grid; flex: 1; min-width: 0; line-height: 1.25; color: inherit; text-decoration: none; }
+.account-copy:hover small { color: var(--accent-text); }
 .account-copy strong { overflow: hidden; color: var(--text); font-size: 13.5px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
 .account-copy small { color: var(--text-muted); font-size: 12px; }
 .logout-form { display: block; margin: 0; }
@@ -340,7 +341,8 @@ input[type="file"]::file-selector-button {
 @media (min-width: 901px) {
     .sidebar-collapsed { --sidebar-width: 64px; }
     .sidebar-collapsed .sidebar-top { justify-content: center; padding: 0; }
-    .sidebar-collapsed .brand-name, .sidebar-collapsed .nav-heading, .sidebar-collapsed .nav-text, .sidebar-collapsed .account-copy { display: none; }
+    .sidebar-collapsed .brand-name, .sidebar-collapsed .nav-heading, .sidebar-collapsed .nav-text, .sidebar-collapsed .account-copy, .sidebar-collapsed .legal-links { display: none; }
+    .sidebar-collapsed .upgrade-link { justify-content: center; padding-inline: 0; }
     .sidebar-collapsed .sidebar-scroll { padding-inline: 12px; }
     .sidebar-collapsed .nav-section { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
     .sidebar-collapsed .nav-link { justify-content: center; padding-inline: 0; }
@@ -376,3 +378,58 @@ input[type="file"]::file-selector-button {
     *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }
 .form-row input[type="number"] { max-width: none; }
+
+
+/* ---------- Plans, payments, legal ---------- */
+.muted { color: var(--text-muted); font-size: 13px; }
+a.btn { text-decoration: none; }
+.upgrade-link {
+    display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 8px 10px;
+    border: 1px solid var(--accent-soft); border-radius: var(--radius);
+    color: var(--accent-text); background: var(--accent-soft); font-size: 13.5px; font-weight: 600; text-decoration: none;
+}
+.upgrade-link:hover { border-color: var(--accent); }
+.legal-links { display: flex; gap: 6px; margin: 0 0 8px; padding: 0 6px; color: var(--text-muted); font-size: 12px; }
+.legal-links a { color: inherit; text-decoration: none; }
+.legal-links a:hover { color: var(--accent-text); text-decoration: underline; }
+.auth-legal { justify-content: center; margin-top: 20px; }
+.consent { display: flex; align-items: flex-start; gap: 8px; margin: 4px 0 16px; color: var(--text-muted); font-size: 13.5px; line-height: 1.45; }
+.consent input { margin-top: 3px; accent-color: var(--accent); }
+.consent a { color: var(--accent-text); font-weight: 600; }
+.plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.plan-card { display: grid; align-content: start; gap: 12px; padding: 22px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-sm); }
+.plan-card.plan-pro { border-color: var(--accent); }
+.plan-card.is-current { box-shadow: var(--ring); }
+.plan-card h2 { margin: 0; font-size: 18px; }
+.plan-price { margin: 0; font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.plan-price small { color: var(--text-muted); font-size: 14px; font-weight: 500; }
+.plan-card ul { display: grid; gap: 6px; margin: 0; padding-left: 18px; color: var(--text-muted); font-size: 14px; }
+.checkout-form { display: grid; gap: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.checkout-form fieldset { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; font-size: 14px; }
+.checkout-form legend { margin-bottom: 6px; font-weight: 600; }
+.checkout-form fieldset label { display: flex; align-items: center; gap: 8px; }
+.checkout-form input[type=radio] { accent-color: var(--accent); }
+.legal-page { max-width: 760px; color: var(--text); font-size: 15px; line-height: 1.65; }
+.legal-page h1 { margin: 0 0 4px; }
+.legal-page h2 { margin: 28px 0 8px; font-size: 17px; }
+.legal-page ul { padding-left: 20px; }
+.legal-page a { color: var(--accent-text); }
+
+/* Credits */
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.cost-estimate { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-md, 8px); background: var(--accent-soft); font-size: 14px; font-variant-numeric: tabular-nums; }
+.cost-estimate.is-short { border-color: var(--danger); background: var(--danger-soft); color: var(--danger); }
+.cost-estimate a { margin-left: 4px; font-weight: 600; }
+.credit-receipt { margin: 0 0 16px; padding: 10px 12px; border: 1px solid var(--success-border); border-radius: var(--radius-md, 8px); background: var(--success-soft); color: var(--success); font-size: 14px; }
+.credit-checkout { display: grid; gap: 16px; margin-bottom: 24px; }
+.credit-checkout > fieldset { margin: 0; padding: 0; border: 0; }
+.pack-option { cursor: pointer; position: relative; }
+.pack-option input[type=radio] { position: absolute; top: 18px; right: 18px; accent-color: var(--accent); }
+.pack-option:has(input:checked) { border-color: var(--accent); box-shadow: var(--ring); }
+.pack-name { font-weight: 600; font-size: 16px; }
+.pack-credits { font-weight: 600; }
+.price-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.price-table th, .price-table td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+.price-table tbody th { font-weight: 500; }
+.price-table td { font-variant-numeric: tabular-nums; }
+.credit-plus { color: var(--success); }

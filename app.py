@@ -4,18 +4,30 @@ import secrets
 
 from flask import Flask, abort, g, jsonify, redirect, render_template, request, session, url_for
 from flask_login import LoginManager, current_user
+from flask_migrate import Migrate
+from sqlalchemy import text
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from config import Config
+from models.payment import Payment  # noqa: F401  (registers the table)
+from models.credit import CreditTransaction  # noqa: F401
 from models.user import User, db
 from services.auth_security import refund_tool_reservation, reserve_tool_use
+from services.credits import refund as refund_credits
 from services.gemini_service import is_gemini_configured
+from services.observability import init_observability
+from services.redis_client import redis_ok
 
 app = Flask(__name__)
 app.config.from_object(Config)
+init_observability(app)
+# Render terminates TLS in front of the app; trust its scheme header so
+# generated links use https.
+app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1)
 
 PROTECTED_BLUEPRINTS = {
     'humanizer', 'detector', 'grammar', 'essay', 'composition',
-    'summarizer', 'resume', 'ppt',
+    'summarizer', 'resume', 'ppt', 'jobs',
 }
 
 if (
@@ -28,11 +40,19 @@ if (
     )
 
 db.init_app(app)
+migrate = Migrate(app, db, render_as_batch=True)
 
 login_manager = LoginManager()
 login_manager.login_view = 'auth.login'
 login_manager.login_message_category = 'warning'
 login_manager.init_app(app)
+
+
+# Downloads of text already produced do not call the AI or use a tool credit.
+QUOTA_FREE_ENDPOINTS = {'humanizer.humanizer_download', 'grammar.grammar_download'}
+# Paynow's server-to-server result notice cannot carry a form token; the
+# handler trusts nothing in it and re-checks the payment with Paynow.
+CSRF_EXEMPT_ENDPOINTS = {'billing.paynow_result'}
 
 
 @app.context_processor
@@ -46,13 +66,13 @@ def inject_csrf_token():
 def protect_tools_and_forms():
     if request.blueprint in PROTECTED_BLUEPRINTS and not current_user.is_authenticated:
         return login_manager.unauthorized()
-    if request.method in {'POST', 'PUT', 'PATCH', 'DELETE'}:
+    if request.method in {'POST', 'PUT', 'PATCH', 'DELETE'} and request.endpoint not in CSRF_EXEMPT_ENDPOINTS:
         expected = session.get('_csrf_token', '')
         supplied = request.form.get('_csrf_token', '') or request.headers.get('X-CSRF-Token', '')
         if not expected or not supplied or not hmac.compare_digest(expected, supplied):
             abort(400, description='Invalid form token. Refresh the page and try again.')
     if request.blueprint in PROTECTED_BLUEPRINTS and request.method == 'POST':
-        if request.endpoint != 'humanizer.humanizer_download':
+        if request.endpoint not in QUOTA_FREE_ENDPOINTS:
             if not is_gemini_configured():
                 abort(503, description='AI tools are temporarily unavailable.')
             reservation_id = reserve_tool_use(current_user.id)
@@ -63,12 +83,19 @@ def protect_tools_and_forms():
 
 @app.after_request
 def finalize_tool_reservation(response):
+    succeeded = response.status_code < 400 and (
+        getattr(g, 'tool_generated', False) or getattr(g, 'tool_deferred', False)
+    )
     reservation_id = getattr(g, 'tool_reservation_id', None)
-    if reservation_id and not (
-        response.status_code < 400
-        and (getattr(g, 'tool_generated', False) or getattr(g, 'tool_streaming', False))
-    ):
+    if reservation_id and not succeeded:
         refund_tool_reservation(reservation_id)
+    charge_id = getattr(g, 'credit_charge_id', None)
+    if charge_id and not succeeded:
+        try:
+            refund_credits(charge_id, 'The request did not complete')
+        except Exception:
+            db.session.rollback()
+            app.logger.exception('Could not refund credits for charge %s', charge_id)
     response.headers.setdefault('X-Content-Type-Options', 'nosniff')
     response.headers.setdefault('X-Frame-Options', 'DENY')
     response.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
@@ -94,11 +121,15 @@ def load_user(user_id):
 
 from routes.auth_routes import auth_bp
 from routes.composition_routes import composition_bp
+from routes.credit_routes import credits_bp
 from routes.dashboard_routes import dashboard_bp
 from routes.detector_routes import detector_bp
 from routes.essay_routes import essay_bp
 from routes.grammar_routes import grammar_bp
 from routes.humanizer_routes import humanizer_bp
+from routes.jobs_routes import jobs_bp
+from routes.legal_routes import legal_bp
+from routes.payment_routes import billing_bp
 from routes.ppt_routes import ppt_bp
 from routes.resume_routes import resume_bp
 from routes.summarizer_routes import summarizer_bp
@@ -113,10 +144,38 @@ app.register_blueprint(summarizer_bp)
 app.register_blueprint(resume_bp)
 app.register_blueprint(ppt_bp)
 app.register_blueprint(composition_bp)
+app.register_blueprint(jobs_bp)
+app.register_blueprint(billing_bp)
+app.register_blueprint(legal_bp)
+app.register_blueprint(credits_bp)
+
+from commands import register_commands  # noqa: E402
+
+register_commands(app)
 
 
-with app.app_context():
-    db.create_all()
+if app.config['AUTO_CREATE_TABLES']:
+    with app.app_context():
+        db.create_all()
+
+if os.getenv('OWNER_EMAIL') and os.getenv('OWNER_PASSWORD') and not app.config['TESTING']:
+    # Also done by `flask release`; repeated here so the owner account exists
+    # on any deployment, even one whose deploy step was not configured.
+    from commands import ensure_owner_quietly
+
+    with app.app_context():
+        ensure_owner_quietly(app.logger)
+
+
+@app.context_processor
+def inject_credits():
+    if not current_user.is_authenticated:
+        return {}
+    from services.billing_service import billing_enabled
+    from services.credits import balance_of, client_rates
+
+    return {'credit_balance': balance_of(current_user), 'credit_rates': client_rates(),
+            'billing_enabled': billing_enabled()}
 
 
 @app.route('/')
@@ -128,9 +187,19 @@ def home():
 
 @app.route('/health')
 def health():
-    if not is_gemini_configured():
-        return jsonify({'status': 'unavailable', 'gemini': 'missing_api_key'}), 503
-    return jsonify({'status': 'ok', 'gemini': 'configured'}), 200
+    checks = {'gemini': 'configured' if is_gemini_configured() else 'missing_api_key'}
+    try:
+        db.session.execute(text('SELECT 1'))
+        checks['database'] = 'ok'
+    except Exception:
+        db.session.rollback()
+        app.logger.exception('Database health check failed')
+        checks['database'] = 'unavailable'
+    queue = redis_ok()
+    checks['queue'] = 'in_process' if queue is None else ('ok' if queue else 'unavailable')
+    healthy = (checks['gemini'] == 'configured' and checks['database'] == 'ok'
+               and checks['queue'] != 'unavailable')
+    return jsonify({'status': 'ok' if healthy else 'unavailable', **checks}), (200 if healthy else 503)
 
 
 _ERROR_TITLES = {

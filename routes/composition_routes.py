@@ -1,4 +1,6 @@
 from flask import Blueprint, g, render_template, request
+from routes.credit_routes import PAYMENT_REQUIRED, take_credits
+from services.credits import quote_words
 from services.gemini_service import GeminiGenerationError
 from services.composition_service import generate_composition
 
@@ -23,6 +25,9 @@ def composition_writer():
         if len(topic) > 500:
             error, status = 'Keep the composition topic to 500 characters or fewer.', 422
         elif topic:
+            problem = take_credits('composition', quote_words('composition', word_count), word_count)
+            if problem:
+                return render_template('tools/composition_writer.html', error=problem), PAYMENT_REQUIRED
             try:
                 output = generate_composition(topic, word_count, education_level)
                 g.tool_generated = True

@@ -35,6 +35,10 @@
         });
     });
 
+    // A corrected upload downloads as a file straight away; the page keeps the
+    // result and the button for a second copy.
+    document.querySelectorAll('form[data-auto-submit]').forEach((form) => form.submit());
+
     // Copy button on every result.
     document.querySelectorAll('.output-box > h2').forEach((heading) => {
         const body = heading.parentElement.querySelector(':scope > pre, :scope > p');

@@ -7,7 +7,7 @@
 <div class="tool-container">
     <h1>Essay Generator</h1>
 
-    <form method="POST">
+    <form method="POST" data-credit-tool="essay">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
         <div class="form-group">
             <label for="topic">Topic</label>
@@ -29,6 +29,7 @@
                 </select>
             </div>
         </div>
+        <p class="cost-estimate" data-cost-estimate aria-live="polite" hidden></p>
         <button type="submit">Generate Essay</button>
     </form>
 

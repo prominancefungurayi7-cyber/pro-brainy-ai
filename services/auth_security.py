@@ -10,7 +10,7 @@ from threading import Lock
 from flask import current_app, request
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
-from models.user import AuthAttempt, SignupSignal, db
+from models.user import AuthAttempt, SignupSignal, User, db
 
 
 DEVICE_COOKIE = 'pro_brainy_device'
@@ -124,21 +124,45 @@ def record_signup(user, token):
     db.session.commit()
 
 
+def _is_unlimited(user_id):
+    user = db.session.get(User, user_id)
+    return bool(user and user.unlimited)
+
+
 def tool_limit_reached(user_id):
+    """Abuse limits on AI requests. Credits are the real allowance.
+
+    Unlimited (owner) accounts keep the per-minute limit, which protects them
+    if a session is stolen, but have no daily cap.
+    """
+    config = current_app.config
     key = 'user:' + str(user_id)
-    daily_limit = current_app.config.get('FREE_TOOL_DAILY_LIMIT', 30)
-    return _recent_count('tool', key, 1) >= 5 or _recent_count('tool', key, 24 * 60) >= daily_limit
+    if _recent_count('tool', key, 1) >= config.get('TOOL_REQUESTS_PER_MINUTE', 10):
+        return True
+    if _is_unlimited(user_id):
+        return False
+    return _recent_count('tool', key, 24 * 60) >= config.get('TOOL_REQUESTS_PER_DAY', 500)
 
 
 def reserve_tool_use(user_id):
-    """Reserve capacity before generation; cap failed API attempts as well."""
+    """Reserve a request slot before generation; cap failed API attempts as well.
+
+    The user's row is locked (SELECT ... FOR UPDATE on Postgres) so two web
+    processes cannot both pass the limit check for the same user. The thread
+    lock covers SQLite, which has no row locks.
+    """
     key = 'user:' + str(user_id)
     with _tool_reservation_lock:
+        db.session.query(User.id).filter(User.id == user_id).with_for_update().first()
         if tool_limit_reached(user_id):
+            db.session.rollback()
             return None
-        if _recent_count('tool_attempt', key, 60) >= 15:
+        if _recent_count('tool_attempt', key, 60) >= 60:
+            db.session.rollback()
             return None
-        if _recent_count('tool_attempt', key, 24 * 60) >= 90:
+        if (not _is_unlimited(user_id) and _recent_count('tool_attempt', key, 24 * 60)
+                >= 2 * current_app.config.get('TOOL_REQUESTS_PER_DAY', 500)):
+            db.session.rollback()
             return None
         _prune_attempts()
         db.session.add(AuthAttempt(scope='tool_attempt', key_hash=_hash(key)))
@@ -146,6 +170,16 @@ def reserve_tool_use(user_id):
         db.session.add(reservation)
         db.session.commit()
         return reservation.id
+
+
+def estimate_allowed(user_id):
+    """Word-count estimates parse uploads: allow 30 a minute per account."""
+    key = 'user:' + str(user_id)
+    if _recent_count('estimate', key, 1) >= 30:
+        return False
+    db.session.add(AuthAttempt(scope='estimate', key_hash=_hash(key)))
+    db.session.commit()
+    return True
 
 
 def refund_tool_reservation(reservation_id):

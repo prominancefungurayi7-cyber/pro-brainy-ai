@@ -49,8 +49,8 @@ class GeminiServiceTests(unittest.TestCase):
         })
         mock_generate.side_effect = [rate_limit, SimpleNamespace(text='Fallback response.')]
         self.assertEqual(generate_response('Hello'), 'Fallback response.')
-        self.assertEqual(mock_generate.call_args_list[0].args[0], 'gemini-2.5-flash')
-        self.assertEqual(mock_generate.call_args_list[1].args[0], 'gemini-3.5-flash-lite')
+        self.assertEqual(mock_generate.call_args_list[0].args[0], 'gemini-3.5-flash-lite')
+        self.assertEqual(mock_generate.call_args_list[1].args[0], 'gemini-3.1-flash-lite')
 
     @patch('services.gemini_service._client', object())
     @patch('services.gemini_service._generate_with_model')
@@ -62,14 +62,15 @@ class GeminiServiceTests(unittest.TestCase):
 
 
 class ToolServiceTests(unittest.TestCase):
-    @patch('services.grammar_service.generate_response')
+    @patch('services.humanizer_service.generate_response')
     def test_fix_grammar_builds_prompt(self, mock_generate):
-        mock_generate.return_value = 'Fixed.'
-        result = fix_grammar('broken text')
-        self.assertEqual(result, 'Fixed.')
+        mock_generate.return_value = 'This sentence has an error in it.'
+        result = fix_grammar('this sentence have a error in it')
+        self.assertEqual(result, 'This sentence has an error in it.')
         prompt = mock_generate.call_args[0][0]
-        self.assertIn('broken text', prompt)
-        self.assertIn('Preserve the original meaning and tone', prompt)
+        self.assertIn('this sentence have a error in it', prompt)
+        self.assertIn('Proofread', prompt)
+        self.assertIn('smallest change', prompt)
         self.assertNotIn('Primary school', prompt)
 
     @patch('services.humanizer_service.generate_response')

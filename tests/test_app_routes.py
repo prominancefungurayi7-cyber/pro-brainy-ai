@@ -28,13 +28,16 @@ class AppRouteTests(unittest.TestCase):
     def test_health_check(self):
         response = self.client.get('/health')
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.get_json(), {'status': 'ok', 'gemini': 'configured'})
+        self.assertEqual(response.get_json(), {
+            'status': 'ok', 'gemini': 'configured', 'database': 'ok', 'queue': 'in_process',
+        })
 
     @patch('services.gemini_service._client', None)
     def test_health_check_reports_missing_gemini_key(self):
         response = self.client.get('/health')
         self.assertEqual(response.status_code, 503)
-        self.assertEqual(response.get_json(), {'status': 'unavailable', 'gemini': 'missing_api_key'})
+        self.assertEqual(response.get_json()['status'], 'unavailable')
+        self.assertEqual(response.get_json()['gemini'], 'missing_api_key')
 
     def test_unknown_route_returns_404(self):
         response = self.client.get('/does-not-exist')
@@ -99,12 +102,14 @@ class ServiceIntegrationTests(unittest.TestCase):
             db.session.remove()
             db.drop_all()
 
-    @patch('services.grammar_service.generate_response')
+    @patch('services.humanizer_service.generate_response')
     def test_grammar_route_uses_service(self, mock_generate):
-        mock_generate.return_value = 'Corrected text.'
-        response = self.client.post('/grammar', data={'_csrf_token': csrf_token(self.client), 'text': 'bad grammer text'})
+        mock_generate.return_value = 'This is a short text with bad grammar.'
+        response = self.client.post('/grammar', data={
+            '_csrf_token': csrf_token(self.client), 'text': 'This are a short text with bad grammer.',
+        })
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b'Corrected text.', response.data)
+        self.assertIn(b'This is a short text with bad grammar.', response.data)
         mock_generate.assert_called_once()
 
     @patch('app.reserve_tool_use')
@@ -157,17 +162,17 @@ class ServiceIntegrationTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'Please paste text to fix.', response.data)
 
-    @patch('services.grammar_service.generate_response', return_value='Corrected text.')
-    def test_free_tool_limit(self, _mock_generate):
-        previous = app.config['FREE_TOOL_DAILY_LIMIT']
-        app.config['FREE_TOOL_DAILY_LIMIT'] = 1
+    @patch('services.humanizer_service.generate_response', return_value='Corrected.')
+    def test_daily_request_limit(self, _mock_generate):
+        previous = app.config['TOOL_REQUESTS_PER_DAY']
+        app.config['TOOL_REQUESTS_PER_DAY'] = 1
         try:
             first = self.client.post('/grammar', data={'_csrf_token': csrf_token(self.client), 'text': 'one'})
             second = self.client.post('/grammar', data={'_csrf_token': csrf_token(self.client), 'text': 'two'})
             self.assertEqual(first.status_code, 200)
             self.assertEqual(second.status_code, 429)
         finally:
-            app.config['FREE_TOOL_DAILY_LIMIT'] = previous
+            app.config['TOOL_REQUESTS_PER_DAY'] = previous
 
 
 if __name__ == '__main__':

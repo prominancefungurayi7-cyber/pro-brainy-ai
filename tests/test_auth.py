@@ -26,7 +26,7 @@ class AuthRouteTests(unittest.TestCase):
         register_response = self.client.post(
             '/register',
             data={
-                'username': 'testuser',
+                'accept_terms': 'on', 'username': 'testuser',
                 'email': 'test@example.com',
                 'password': 'securepass123',
                 '_csrf_token': csrf_token(self.client),
@@ -66,7 +66,7 @@ class AuthRouteTests(unittest.TestCase):
         response = self.client.post(
             '/register',
             data={
-                'username': 'testuser',
+                'accept_terms': 'on', 'username': 'testuser',
                 'email': 'short@example.com',
                 'password': 'short',
                 '_csrf_token': csrf_token(self.client),
@@ -111,7 +111,7 @@ class AuthRouteTests(unittest.TestCase):
                         'a@example..com', 'a@example.com extra'):
             with self.subTest(address=address):
                 response = self.client.post('/register', data={
-                    '_csrf_token': csrf_token(self.client),
+                    'accept_terms': 'on', '_csrf_token': csrf_token(self.client),
                     'username': 'Valid Name', 'email': address, 'password': 'securepass123',
                 }, follow_redirects=True)
                 self.assertIn(b'check your account details', response.data)
@@ -121,7 +121,7 @@ class AuthRouteTests(unittest.TestCase):
     def test_registration_rolls_back_duplicate_insert_race(self):
         with patch.object(db.session, 'flush', side_effect=IntegrityError('duplicate', {}, None)):
             response = self.client.post('/register', data={
-                '_csrf_token': csrf_token(self.client),
+                'accept_terms': 'on', '_csrf_token': csrf_token(self.client),
                 'username': 'Race', 'email': 'race@example.com', 'password': 'securepass123',
             })
         self.assertEqual(response.status_code, 302)
@@ -155,7 +155,7 @@ class AuthRouteTests(unittest.TestCase):
     def test_one_login_opens_every_tool_and_restores_a_lost_session_cookie(self):
         self.client.environ_base['wsgi.url_scheme'] = 'https'
         register_response = self.client.post('/register', data={
-            '_csrf_token': csrf_token(self.client),
+            'accept_terms': 'on', '_csrf_token': csrf_token(self.client),
             'username': 'Member', 'email': 'member@example.com', 'password': 'securepass123',
         })
         self.assertEqual(register_response.status_code, 302)
@@ -175,7 +175,7 @@ class AuthRouteTests(unittest.TestCase):
             'SESSION_COOKIE_SECURE': True, 'REMEMBER_COOKIE_SECURE': True,
         }):
             response = self.client.post('/register', data={
-                '_csrf_token': csrf_token(self.client),
+                'accept_terms': 'on', '_csrf_token': csrf_token(self.client),
                 'username': 'Secure Member', 'email': 'secure@example.com', 'password': 'securepass123',
             })
         remember_header = next(header for header in response.headers.getlist('Set-Cookie')
@@ -190,19 +190,19 @@ class AuthRouteTests(unittest.TestCase):
 
     def test_post_requires_csrf_token(self):
         response = self.client.post('/register', data={
-            'username': 'missingtoken', 'email': 'missing@example.com', 'password': 'securepass123',
+            'accept_terms': 'on', 'username': 'missingtoken', 'email': 'missing@example.com', 'password': 'securepass123',
         })
         self.assertEqual(response.status_code, 400)
 
     def test_same_name_on_same_browser_is_blocked(self):
         self.client.post('/register', data={
-            '_csrf_token': csrf_token(self.client),
+            'accept_terms': 'on', '_csrf_token': csrf_token(self.client),
             'username': 'Same Name', 'email': 'one@example.com', 'password': 'securepass123',
         })
         self.client.post('/logout', data={'_csrf_token': csrf_token(self.client)})
         self.client.get('/register')
         response = self.client.post('/register', data={
-            '_csrf_token': csrf_token(self.client),
+            'accept_terms': 'on', '_csrf_token': csrf_token(self.client),
             'username': '  same   name ', 'email': 'two@example.com', 'password': 'securepass123',
         }, follow_redirects=True)
         self.assertIn(b'Registration limit reached', response.data)
@@ -225,7 +225,7 @@ class AuthRouteTests(unittest.TestCase):
     def test_browser_signup_limit(self):
         for index in range(3):
             response = self.client.post('/register', data={
-                '_csrf_token': csrf_token(self.client),
+                'accept_terms': 'on', '_csrf_token': csrf_token(self.client),
                 'username': f'Person {index}',
                 'email': f'person{index}@example.com',
                 'password': 'securepass123',
@@ -234,7 +234,7 @@ class AuthRouteTests(unittest.TestCase):
             self.client.post('/logout', data={'_csrf_token': csrf_token(self.client)})
             self.client.get('/register')
         response = self.client.post('/register', data={
-            '_csrf_token': csrf_token(self.client),
+            'accept_terms': 'on', '_csrf_token': csrf_token(self.client),
             'username': 'Person 4', 'email': 'person4@example.com',
             'password': 'securepass123',
         }, follow_redirects=True)
@@ -242,14 +242,14 @@ class AuthRouteTests(unittest.TestCase):
 
     def test_same_name_across_browsers_is_flagged_not_blocked(self):
         self.client.post('/register', data={
-            '_csrf_token': csrf_token(self.client),
+            'accept_terms': 'on', '_csrf_token': csrf_token(self.client),
             'username': 'Common Name', 'email': 'first@example.com',
             'password': 'securepass123',
         })
         other = app.test_client()
         other.get('/register')
         response = other.post('/register', data={
-            '_csrf_token': csrf_token(other),
+            'accept_terms': 'on', '_csrf_token': csrf_token(other),
             'username': 'common  name', 'email': 'second@example.com',
             'password': 'securepass123',
         })
@@ -261,3 +261,29 @@ class AuthRouteTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TermsConsentTests(unittest.TestCase):
+    def setUp(self):
+        self.client = app.test_client()
+        with app.app_context():
+            db.create_all()
+
+    def tearDown(self):
+        with app.app_context():
+            db.session.remove()
+            db.drop_all()
+
+    def test_registration_requires_accepting_the_terms(self):
+        self.client.get('/register')
+        response = self.client.post('/register', data={
+            'username': 'newperson', 'email': 'new@example.com',
+            'password': 'securepass123', '_csrf_token': csrf_token(self.client),
+        }, follow_redirects=True)
+        self.assertIn(b'accept the Terms of Service', response.data)
+        with app.app_context():
+            self.assertIsNone(User.query.filter_by(email='new@example.com').first())
+
+    def test_terms_and_privacy_pages_are_public(self):
+        for path in ('/terms', '/privacy'):
+            self.assertEqual(self.client.get(path).status_code, 200)

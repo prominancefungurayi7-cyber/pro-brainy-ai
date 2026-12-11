@@ -1,0 +1,57 @@
+{% extends 'legal/_legal_layout.html' %}
+{% set name = config.BUSINESS_NAME %}
+{% set contact = config.SUPPORT_EMAIL %}
+{% block title %}Privacy Policy | {{ name }}{% endblock %}
+{% block topbar_title %}Privacy Policy{% endblock %}
+{% block legal %}
+<h1>Privacy Policy</h1>
+<p class="muted">Effective 11 December 2026</p>
+
+<p>This policy explains what personal information {{ name }} collects, why, and the choices you have. It applies to the website and its tools.</p>
+
+<h2>1. What we collect</h2>
+<ul>
+    <li><strong>Account details:</strong> your name, email address and a securely hashed version of your password. We never store your password itself.</li>
+    <li><strong>Usage records:</strong> when you use a tool, so that daily limits work. These records do not contain your text.</li>
+    <li><strong>Security signals:</strong> a signed cookie on your device and a one-way hash of your network address, used to stop abuse such as mass sign-ups and password guessing.</li>
+    <li><strong>Payments and credits:</strong> the credit pack, amount, payment method, a payment reference and, for EcoCash or OneMoney, the mobile number you enter, plus a record of credits added and used (which tool, how many words, when). We do not keep the text itself in that record. Card details and PINs go directly to Paynow; we never receive them.</li>
+</ul>
+
+<h2>2. Your text and files</h2>
+<ul>
+    <li>Text and files you submit are sent to Google's Gemini API to produce your result. We use Google's paid API service, under which Google does not use your content to improve its products.</li>
+    <li>We do not keep pasted text after your result is shown. Uploaded Word documents and their results are kept for up to one hour so you can download the result, then deleted automatically.</li>
+    <li>We do not use your text or files to train AI models.</li>
+    <li>Error reports we collect to fix faults are set up to exclude your text, files, cookies and account details.</li>
+</ul>
+
+<h2>3. Why we use your information</h2>
+<p>To provide and secure the service, apply usage limits, process payments and grant paid access, prevent fraud and abuse, answer support requests and meet legal obligations. We do not sell your personal information and we do not show advertising based on it.</p>
+
+<h2>4. Who processes it for us</h2>
+<ul>
+    <li><strong>Render</strong> hosts the website and database (United States).</li>
+    <li><strong>Google</strong> provides the AI model through the Gemini API.</li>
+    <li><strong>Paynow</strong> processes payments (Zimbabwe).</li>
+    <li><strong>Sentry</strong> receives error reports, without your text.</li>
+</ul>
+<p>Some of these providers are outside Zimbabwe, so your information may be processed in other countries. We only use providers that protect it under contract and with appropriate security.</p>
+
+<h2>5. Cookies</h2>
+<p>We use only necessary cookies: a session cookie to keep you signed in, a “remember me” cookie, and a security cookie used to limit abuse of sign-ups. We do not use advertising or tracking cookies.</p>
+
+<h2>6. How long we keep it</h2>
+<p>Account details, and the hashed sign-up security signals linked to them, are kept while your account is open. Usage records and login-attempt records are deleted after about 25 hours. Payment records are kept as long as accounting and tax law requires. Deleted information may remain in encrypted backups for a limited period before it is overwritten.</p>
+
+<h2>7. Your rights</h2>
+<p>You can ask to see, correct or delete the personal information we hold about you, or object to how we use it. Under Zimbabwe's Cyber and Data Protection Act, and similar laws such as the GDPR where they apply, you may also complain to the data protection authority (in Zimbabwe, POTRAZ).</p>
+
+<h2>8. Children</h2>
+<p>The service is not intended for children under 16 without the consent of a parent or guardian.</p>
+
+<h2>9. Security</h2>
+<p>We use encrypted connections, hashed passwords, access controls and limited retention. No system is completely secure; if a breach affects you we will tell you and the authorities as the law requires.</p>
+
+<h2>10. Changes and contact</h2>
+<p>We will post any changes here and show a notice in the service for significant ones. {% if contact %}Privacy questions or requests: <a href="mailto:{{ contact }}">{{ contact }}</a>.{% else %}Privacy questions or requests can be sent through the support contact listed in the service.{% endif %}</p>
+{% endblock %}

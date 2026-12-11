@@ -1,0 +1,333 @@
+"""Word credits: quotes, charges, refunds, unlimited accounts, estimates, admin commands."""
+
+import json
+import unittest
+from io import BytesIO
+from unittest.mock import patch
+
+from docx import Document
+
+from app import app
+from commands import ensure_owner
+from models.credit import CreditTransaction
+from models.user import User, db
+from services import credits, document_jobs
+from services.humanizer_service import DocumentHumanizationError, HumanizedText
+from tests.helpers import csrf_token, register_client, run_docx_job
+
+EMAIL = 'test@example.com'
+
+
+def word_file(*paragraphs, heading=None):
+    document = Document()
+    if heading:
+        document.add_heading(heading, level=1)
+    for text in paragraphs:
+        document.add_paragraph(text)
+    output = BytesIO()
+    document.save(output)
+    return output.getvalue()
+
+
+def echo(prompt, **_kwargs):
+    items = json.loads(prompt.split('\n')[-1])
+    return json.dumps([{'id': item['id'], 'text': item['text'].replace('report', 'paper')} for item in items])
+
+
+class QuoteTests(unittest.TestCase):
+    def test_words_are_runs_of_non_space_characters(self):
+        self.assertEqual(credits.count_words('  Hello,   world!\n\nNew   line\tend. '), 5)
+        self.assertEqual(credits.count_words(''), 0)
+        self.assertEqual(credits.count_words(None), 0)
+
+    def test_prices_round_up_and_never_charge_nothing_for_real_input(self):
+        self.assertEqual(credits.quote_words('humanizer', 736), 736)
+        self.assertEqual(credits.quote_words('humanizer_deep', 736), 1472)
+        self.assertEqual(credits.quote_words('grammar', 7), 4)          # 3.5 -> 4
+        self.assertEqual(credits.quote_words('detector', 1), 1)         # 0.25 -> 1
+        self.assertEqual(credits.quote_words('detector', 9), 3)         # 2.25 -> 3
+        self.assertEqual(credits.quote_words('humanizer', 0), 0)
+        self.assertEqual(credits.quote_slides('ppt_download', 5), 1000)
+        self.assertEqual(credits.quote_flat('resume'), 800)
+
+    def test_a_starter_pack_covers_a_realistic_month(self):
+        # 30,000 credits: e.g. ten 2,000-word essays in Standard mode plus
+        # 10,000 words of grammar checks.
+        used = 10 * credits.quote_words('humanizer', 2000) + credits.quote_words('grammar', 10000)
+        self.assertEqual(used, 25000)
+        self.assertLessEqual(used, 30000)
+
+
+class CreditFlowTests(unittest.TestCase):
+    def setUp(self):
+        self.previous = app.config['FREE_SIGNUP_CREDITS']
+        app.config['FREE_SIGNUP_CREDITS'] = 1000
+        self.client = app.test_client()
+        with app.app_context():
+            db.create_all()
+        document_jobs.reset_local_state()
+        register_client(self.client)
+
+    def tearDown(self):
+        app.config['FREE_SIGNUP_CREDITS'] = self.previous
+        with app.app_context():
+            db.session.remove()
+            db.drop_all()
+
+    def user(self):
+        return User.query.filter_by(email=EMAIL).one()
+
+    def balance(self):
+        with app.app_context():
+            user = self.user()
+            self.assertEqual(credits.ledger_balance(user.id), user.credits, 'ledger and balance disagree')
+            return user.credits
+
+    def set_balance(self, amount):
+        with app.app_context():
+            user = self.user()
+            credits.grant(user.id, amount - user.credits, 'adjust', note='test')
+
+    def make_unlimited(self):
+        with app.app_context():
+            self.user().unlimited = True
+            db.session.commit()
+
+    def post(self, path, **fields):
+        return self.client.post(path, data={'_csrf_token': csrf_token(self.client), **fields},
+                                content_type='multipart/form-data')
+
+    def test_new_accounts_get_the_signup_credits_once(self):
+        self.assertEqual(self.balance(), 1000)
+        with app.app_context():
+            credits.grant_signup_bonus(self.user().id)
+            self.assertEqual(CreditTransaction.query.filter_by(kind='signup_bonus').count(), 1)
+        self.assertEqual(self.balance(), 1000)
+
+    @patch('routes.humanizer_routes.humanize_text', return_value=HumanizedText('Rewritten text.'))
+    def test_humanizing_text_charges_one_credit_per_word(self, _humanize):
+        text = 'one two three four five six seven eight nine ten'
+        page = self.post('/humanizer', text=text)
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(self.balance(), 990)
+        self.assertIn(b'Used 10 credits. Balance: 990 credits.', page.data)
+        with app.app_context():
+            use = CreditTransaction.query.filter_by(kind='use').one()
+            self.assertEqual((use.tool, use.words, use.delta, use.balance_after), ('humanizer', 10, -10, 990))
+
+    @patch('routes.humanizer_routes.humanize_text', return_value=HumanizedText('Rewritten text.'))
+    def test_deep_mode_costs_two_credits_per_word(self, _humanize):
+        self.post('/humanizer', text='one two three four five', quality='thorough')
+        self.assertEqual(self.balance(), 990)
+
+    @patch('routes.humanizer_routes.humanize_text')
+    def test_too_few_credits_blocks_before_the_ai_runs(self, humanize):
+        self.set_balance(5)
+        page = self.post('/humanizer', text='one two three four five six')
+        self.assertEqual(page.status_code, 402)
+        self.assertIn(b'This needs 6 credits and you have 5', page.data)
+        humanize.assert_not_called()
+        self.assertEqual(self.balance(), 5)
+
+    @patch('routes.humanizer_routes.humanize_text', side_effect=DocumentHumanizationError('AI is busy.'))
+    def test_failed_requests_return_their_credits(self, _humanize):
+        page = self.post('/humanizer', text='one two three four five six')
+        self.assertEqual(page.status_code, 422)
+        self.assertEqual(self.balance(), 1000)
+        with app.app_context():
+            self.assertEqual(CreditTransaction.query.filter_by(kind='refund').one().delta, 6)
+
+    @patch('routes.humanizer_routes.humanize_text', return_value=HumanizedText('Rewritten text.'))
+    def test_unlimited_accounts_are_never_charged_but_usage_is_recorded(self, _humanize):
+        self.set_balance(0)
+        self.make_unlimited()
+        page = self.post('/humanizer', text='word ' * 3000)
+        self.assertEqual(page.status_code, 200)
+        self.assertIn(b'Unlimited account: this used 3,000 credits, not charged.', page.data)
+        self.assertIn(b'Unlimited credits', page.data)
+        self.assertEqual(self.balance(), 0)
+        with app.app_context():
+            use = CreditTransaction.query.filter_by(kind='use').one()
+            self.assertEqual((use.delta, use.words), (0, 3000))
+
+    @patch('routes.humanizer_routes.humanize_text', return_value=HumanizedText('x'))
+    def test_unlimited_accounts_have_no_daily_request_cap(self, _humanize):
+        self.make_unlimited()
+        previous = app.config['TOOL_REQUESTS_PER_DAY']
+        app.config['TOOL_REQUESTS_PER_DAY'] = 1
+        try:
+            codes = [self.post('/humanizer', text='a few words here').status_code for _ in range(3)]
+        finally:
+            app.config['TOOL_REQUESTS_PER_DAY'] = previous
+        self.assertEqual(codes, [200, 200, 200])
+
+    @patch('routes.grammar_routes.fix_grammar', return_value=HumanizedText('Fixed.'))
+    def test_grammar_costs_half_a_credit_per_word(self, _fix):
+        self.post('/grammar', text='one two three four five six seven')
+        self.assertEqual(self.balance(), 996)
+
+    @patch('routes.detector_routes.detect_ai', return_value={'score': 10})
+    @patch('routes.summarizer_routes.summarize_text', return_value='Short.')
+    def test_detector_and_summarizer_charge_by_input_words(self, _summary, _detect):
+        self.post('/detector', text='w ' * 100)
+        self.assertEqual(self.balance(), 975)
+        self.post('/summarizer', text='w ' * 100)
+        self.assertEqual(self.balance(), 925)
+
+    @patch('routes.essay_routes.generate_essay', return_value='Essay.')
+    @patch('routes.resume_routes.build_resume', return_value='Resume.')
+    def test_writers_charge_for_requested_words_and_resume_is_flat(self, _resume, _essay):
+        self.post('/essay', topic='Rain', word_count='150')
+        self.assertEqual(self.balance(), 850)
+        self.post('/resume', name='A', title='B', experience='C', skills='D')
+        self.assertEqual(self.balance(), 50)
+        page = self.post('/essay', topic='Rain', word_count='100')
+        self.assertEqual(page.status_code, 402)
+        self.assertEqual(self.balance(), 50)
+
+    @patch('services.humanizer_service.generate_response', side_effect=echo)
+    def test_word_files_charge_only_the_paragraphs_that_are_rewritten(self, _ai):
+        content = word_file('A body paragraph of the report with enough words to rewrite.',
+                            'Second body paragraph in the report, also long enough here.',
+                            'Short label', heading='Report heading')
+        estimate = self.client.post('/credits/estimate', data={
+            '_csrf_token': csrf_token(self.client), 'tool': 'humanizer',
+            'file': (BytesIO(content), 'report.docx'),
+        }, content_type='multipart/form-data').get_json()
+        self.assertEqual(estimate['words'], 25)        # every word in the file
+        self.assertEqual(estimate['billed_words'], 21)  # heading and short label are free
+        self.assertEqual((estimate['credits'], estimate['balance'], estimate['enough']), (21, 1000, True))
+        self.assertEqual(self.balance(), 1000, 'estimates are free')
+        response, job, data = run_docx_job(self.client, '/humanizer', {}, 'report.docx', content)
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual((job['state'], job['credits']), ('done', 21))
+        self.assertIsNotNone(data)
+        self.assertEqual(self.balance(), 979)
+
+    @patch('services.humanizer_service.generate_response', side_effect=echo)
+    def test_deep_word_file_estimate_matches_the_charge(self, _ai):
+        content = word_file('A body paragraph of the report with enough words to rewrite.')
+        estimate = self.client.post('/credits/estimate', data={
+            '_csrf_token': csrf_token(self.client), 'tool': 'humanizer', 'quality': 'thorough',
+            'file': (BytesIO(content), 'report.docx'),
+        }, content_type='multipart/form-data').get_json()
+        run_docx_job(self.client, '/humanizer', {'quality': 'thorough'}, 'report.docx', content)
+        self.assertEqual(1000 - self.balance(), estimate['credits'])
+        self.assertEqual(estimate['credits'], 22)
+
+    @patch('services.humanizer_service.generate_response', side_effect=RuntimeError('model down'))
+    def test_a_failed_word_job_returns_its_credits(self, _ai):
+        content = word_file('A body paragraph of the report with enough words to rewrite.')
+        _response, job, data = run_docx_job(self.client, '/humanizer', {}, 'report.docx', content)
+        self.assertEqual(job['state'], 'failed')
+        self.assertTrue(job['refunded'])
+        self.assertIn('Your credits have been returned', job['error'])
+        self.assertIsNone(data)
+        self.assertEqual(self.balance(), 1000)
+
+    def test_word_file_with_too_few_credits_is_refused_before_queueing(self):
+        self.set_balance(3)
+        content = word_file('A body paragraph of the report with enough words to rewrite.')
+        response, body, _ = run_docx_job(self.client, '/humanizer', {}, 'report.docx', content)
+        self.assertEqual(response.status_code, 402)
+        self.assertIn('This needs 11 credits and you have 3', body['error'])
+        self.assertEqual(self.balance(), 3)
+
+    def test_stalled_job_is_refunded_once(self):
+        content = word_file('A body paragraph of the report with enough words to rewrite.')
+        with patch('services.document_jobs.run_document_job'):
+            response, _job, _ = run_docx_job(self.client, '/humanizer', {}, 'report.docx', content)
+        self.assertEqual(self.balance(), 989)
+        job_id = response.get_json()['id']
+        with app.app_context():
+            store = document_jobs._store()
+            record = store.get(job_id)
+            record['updated_at'] -= document_jobs.STALE_AFTER_SECONDS + 1
+            store.save(record)
+        for _ in range(2):
+            job = self.client.get(f'/jobs/{job_id}').get_json()
+        self.assertEqual(job['state'], 'failed')
+        self.assertEqual(self.balance(), 1000)
+
+    def test_estimates_for_text_and_pdf_style_uploads(self):
+        estimate = self.client.post('/credits/estimate', data={
+            '_csrf_token': csrf_token(self.client), 'tool': 'grammar',
+            'file': (BytesIO(b'one two three four five'), 'notes.txt'),
+        }, content_type='multipart/form-data').get_json()
+        self.assertEqual((estimate['words'], estimate['credits']), (5, 3))
+        bad = self.client.post('/credits/estimate', data={
+            '_csrf_token': csrf_token(self.client), 'tool': 'humanizer',
+            'file': (BytesIO(b'not a zip'), 'x.docx'),
+        }, content_type='multipart/form-data')
+        self.assertEqual(bad.status_code, 422)
+
+    def test_estimate_requires_login_and_a_form_token(self):
+        anonymous = app.test_client()
+        self.assertEqual(anonymous.post('/credits/estimate').status_code, 400)
+        response = self.client.post('/credits/estimate', data={'tool': 'humanizer'})
+        self.assertEqual(response.status_code, 400)
+
+    def test_tool_pages_carry_the_rates_and_balance_for_the_live_estimate(self):
+        page = self.client.get('/humanizer').data.decode()
+        self.assertIn('data-credit-tool="humanizer"', page)
+        self.assertIn('data-cost-estimate', page)
+        data = page.split('<script id="credit-data" type="application/json">')[1].split('</script>')[0]
+        payload = json.loads(data)
+        self.assertEqual(payload['balance'], 1000)
+        self.assertEqual(payload['rates']['words']['humanizer_deep'], 2.0)
+
+
+class OwnerCommandTests(unittest.TestCase):
+    def setUp(self):
+        with app.app_context():
+            db.create_all()
+
+    def tearDown(self):
+        with app.app_context():
+            db.session.remove()
+            db.drop_all()
+
+    def test_ensure_owner_creates_an_unlimited_account_that_can_log_in(self):
+        with app.app_context():
+            self.assertEqual(ensure_owner('Owner@Example.com', 'Owner', 'a-long-owner-password'), 'created')
+            owner = User.query.filter_by(email='owner@example.com').one()
+            self.assertTrue(owner.unlimited)
+            self.assertEqual(ensure_owner('owner@example.com', 'Owner', 'a-long-owner-password'), 'unchanged')
+        client = app.test_client()
+        client.get('/login')
+        response = client.post('/login', data={'_csrf_token': csrf_token(client),
+                                               'email': 'owner@example.com',
+                                               'password': 'a-long-owner-password'})
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(b'Unlimited credits', client.get('/dashboard').data)
+
+    def test_an_account_registered_by_someone_else_is_not_upgraded(self):
+        client = app.test_client()
+        register_client(client, email='owner@example.com')
+        import click
+        with app.app_context():
+            with self.assertRaises(click.ClickException):
+                ensure_owner('owner@example.com', 'Owner', 'a-long-owner-password')
+            self.assertFalse(User.query.filter_by(email='owner@example.com').one().unlimited)
+
+    def test_cli_commands(self):
+        runner = app.test_cli_runner()
+        result = runner.invoke(args=['users', 'ensure-owner'], env={'OWNER_EMAIL': '', 'OWNER_PASSWORD': ''})
+        self.assertIn('skipping', result.output)
+        result = runner.invoke(args=['users', 'ensure-owner'], env={
+            'OWNER_EMAIL': 'boss@example.com', 'OWNER_USERNAME': 'Boss',
+            'OWNER_PASSWORD': 'a-long-owner-password'})
+        self.assertIn('Owner account created', result.output)
+        client = app.test_client()
+        register_client(client, email='member@example.com')
+        result = runner.invoke(args=['credits', 'add', 'member@example.com', '500', '--note', 'support'])
+        self.assertIn('credits', result.output)
+        result = runner.invoke(args=['users', 'set-unlimited', 'member@example.com'])
+        self.assertIn('unlimited=True', result.output)
+        result = runner.invoke(args=['credits', 'show', 'member@example.com'])
+        self.assertIn('unlimited', result.output)
+        self.assertIn('adjust', result.output)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -30,3 +30,7 @@ build/
 
 # Installer artifacts
 get-pip.py
+
+# Database backups contain personal data
+backups/
+*.dump

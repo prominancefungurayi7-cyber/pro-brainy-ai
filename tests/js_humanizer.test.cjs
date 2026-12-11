@@ -1,82 +1,113 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const crypto = require('node:crypto');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
 const script = fs.readFileSync('static/js/humanizer.js', 'utf8');
 
-async function runStream(events, splitEvery = 7) {
-    const file = { name: 'sample.docx' };
+// Runs the client against scripted responses: first the submit reply, then
+// one status reply per poll.
+async function runJob(submitReply, statusReplies, { dataset } = {}) {
     let submitHandler;
-    let downloads = 0;
+    const downloads = [];
+    const fetches = [];
     const elements = {
-        'humanizer-form': { action: '/humanizer', addEventListener: (_name, handler) => { submitHandler = handler; } },
-        file: { files: [file] },
+        'humanizer-form': {
+            action: '/humanizer', dataset: dataset || {},
+            addEventListener: (_name, handler) => { submitHandler = handler; },
+        },
+        file: { files: [{ name: 'sample.docx' }] },
         'humanizer-progress': { hidden: true, classList: { add() {}, remove() {} } },
         'humanizer-progress-bar': { value: 0 },
         'humanizer-percent': { textContent: '' },
         'humanizer-progress-status': { textContent: '' },
         'humanizer-submit': { disabled: false, textContent: 'Humanize Text' },
     };
-    const payload = events.map((event) => `data: ${JSON.stringify(event)}\r\n\r\n`).join('');
-    const bytes = new TextEncoder().encode(payload);
-    let offset = 0;
+    const replies = [submitReply, ...statusReplies];
     const context = {
         document: {
             getElementById: (id) => elements[id],
-            createElement: () => ({ click: () => { downloads += 1; }, remove() {} }),
+            createElement: () => {
+                const link = { click: () => downloads.push(link.href), remove() {} };
+                return link;
+            },
             body: { appendChild() {} },
         },
-        fetch: async () => ({
-            ok: true, status: 200, redirected: false,
-            headers: { get: () => 'text/event-stream' },
-            body: { getReader: () => ({ read: async () => {
-                if (offset >= bytes.length) return { done: true };
-                const value = bytes.subarray(offset, offset + splitEvery);
-                offset += splitEvery;
-                return { value, done: false };
-            } }) },
-        }),
+        fetch: async (url, options) => {
+            fetches.push({ url, method: options?.method || 'GET', accept: options?.headers?.Accept });
+            const reply = replies.shift();
+            if (reply instanceof Error) throw reply;
+            return {
+                ok: reply.status < 400, status: reply.status, redirected: false, url,
+                json: async () => reply.body,
+            };
+        },
         FormData: class {},
-        Blob, TextDecoder, Uint8Array, URL, atob, crypto: crypto.webcrypto,
-        setTimeout: () => {},
-        globalThis: null,
+        URL,
+        setTimeout: (fn) => fn(),
+        window: { location: { assign() {} } },
     };
-    context.globalThis = context;
-    context.URL.createObjectURL = () => 'blob:test';
-    context.URL.revokeObjectURL = () => {};
     vm.runInNewContext(script, context);
     await submitHandler({ preventDefault() {} });
-    return { downloads, status: elements['humanizer-progress-status'].textContent,
-             percent: elements['humanizer-percent'].textContent };
+    return {
+        downloads, fetches,
+        status: elements['humanizer-progress-status'].textContent,
+        percent: elements['humanizer-percent'].textContent,
+        submit: elements['humanizer-submit'],
+    };
 }
 
-function fileEvents(content, hash = crypto.createHash('sha256').update(content).digest('hex')) {
-    return [
-        { type: 'progress', percent: 10, processed: 0, total: 1 },
-        { type: 'file-start', filename: 'sample_humanized.docx', size: content.length, sha256: hash },
-        { type: 'file-chunk', data: content.toString('base64') },
-        { type: 'complete', percent: 100 },
-    ];
-}
+const queued = { status: 202, body: { state: 'queued', percent: 0, status_url: '/jobs/abc' } };
+const running = { status: 200, body: { state: 'running', percent: 50, processed: 3, total: 6, status_url: '/jobs/abc' } };
+const done = {
+    status: 200,
+    body: { state: 'done', percent: 100, rewritten: 46, paragraphs: 101, status_url: '/jobs/abc', download_url: '/jobs/abc/download' },
+};
 
-test('CRLF event chunks produce one verified download', async () => {
-    const result = await runStream(fileEvents(Buffer.from('complete-word-file')));
-    assert.equal(result.downloads, 1);
+test('a queued job is polled until done, then downloaded once', async () => {
+    const result = await runJob(queued, [running, done]);
+    assert.deepEqual(result.downloads, ['/jobs/abc/download']);
+    assert.equal(result.fetches[0].method, 'POST');
+    assert.equal(result.fetches[0].accept, 'application/json');
+    assert.deepEqual(result.fetches.slice(1).map((call) => call.url), ['/jobs/abc', '/jobs/abc']);
     assert.equal(result.percent, '100%');
+    assert.equal(result.submit.disabled, false);
 });
 
-test('a mismatched digest blocks the download', async () => {
-    const result = await runStream(fileEvents(Buffer.from('tampered-file'), '0'.repeat(64)), 3);
-    assert.equal(result.downloads, 0);
-    assert.match(result.status, /damaged/);
+test('the completion message says how much of the document was rewritten', async () => {
+    const result = await runJob(queued, [done]);
+    assert.match(result.status, /Rewrote 46 of 101 paragraphs/);
+    assert.match(result.status, /left as written/);
 });
 
-test('a missing file chunk blocks the download', async () => {
-    const events = fileEvents(Buffer.from('complete-word-file'));
-    events.splice(2, 1);
-    const result = await runStream(events);
-    assert.equal(result.downloads, 0);
-    assert.match(result.status, /incomplete/);
+test('the grammar fixer wording comes from the form', async () => {
+    const result = await runJob(queued, [done], { dataset: { verb: 'Corrected' } });
+    assert.match(result.status, /Corrected 46 of 101 paragraphs/);
+});
+
+test('a failed job shows its error and downloads nothing', async () => {
+    const failed = { status: 200, body: { state: 'failed', error: 'AI service unavailable', status_url: '/jobs/abc' } };
+    const result = await runJob(queued, [failed]);
+    assert.deepEqual(result.downloads, []);
+    assert.equal(result.status, 'AI service unavailable');
+});
+
+test('a rejected submit shows the server message', async () => {
+    const busy = { status: 429, body: { error: 'You already have 2 documents processing. Please wait for one to finish.' } };
+    const result = await runJob(busy, []);
+    assert.deepEqual(result.downloads, []);
+    assert.match(result.status, /already have 2 documents/);
+    assert.equal(result.fetches.length, 1);
+});
+
+test('brief network errors while polling are retried', async () => {
+    const result = await runJob(queued, [new Error('offline'), new Error('offline'), done]);
+    assert.deepEqual(result.downloads, ['/jobs/abc/download']);
+});
+
+test('repeated network errors stop polling with a clear message', async () => {
+    const errors = Array.from({ length: 5 }, () => new Error('offline'));
+    const result = await runJob(queued, errors);
+    assert.deepEqual(result.downloads, []);
+    assert.match(result.status, /Lost contact with the server/);
 });

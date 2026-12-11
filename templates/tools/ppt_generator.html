@@ -7,7 +7,7 @@
 <div class="tool-container">
     <h1>Presentation Generator</h1>
 
-    <form id="ppt-download-form" method="POST" action="{{ url_for('ppt.ppt_download') }}">
+    <form id="ppt-download-form" method="POST" action="{{ url_for('ppt.ppt_download') }}" data-credit-tool="ppt_download">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
         <div class="form-group">
             <label for="topic">Presentation topic</label>
@@ -34,6 +34,7 @@
         <div class="form-group">
             <label><input type="checkbox" name="include_diagrams"{% if request.method != 'POST' or request.form.get('include_diagrams') == 'on' %} checked{% endif %}> Find relevant diagrams</label>
         </div>
+        <p class="cost-estimate" data-cost-estimate aria-live="polite" hidden></p>
         <button type="submit">Create and download PowerPoint</button>
     </form>
     <p id="ppt-download-status" role="status" aria-live="polite" hidden></p>

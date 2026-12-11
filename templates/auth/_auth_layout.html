@@ -41,6 +41,8 @@
 
                 {% block form %}{% endblock %}
 
+                <p class="legal-links auth-legal"><a href="{{ url_for('legal.terms') }}">Terms of Service</a><span aria-hidden="true">·</span><a href="{{ url_for('legal.privacy') }}">Privacy Policy</a></p>
+
                 {% if config.TEMPORARY_ACCOUNT_STORAGE %}
                 <p class="temporary-account-note">This preview uses temporary account storage. Accounts may reset.</p>
                 {% endif %}

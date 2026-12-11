@@ -1,0 +1,26 @@
+{% extends 'base.html' %}
+{% block title %}Document progress | Pro Brainy AI{% endblock %}
+{% block topbar_title %}Document progress{% endblock %}
+{% block head %}{% if job.state in ('queued', 'running') %}<meta http-equiv="refresh" content="3">{% endif %}{% endblock %}
+
+{% block content %}
+<div class="tool-container">
+    <h1>{{ job.filename }}</h1>
+    {% if job.state == 'done' %}
+    <div class="output-box" role="status">
+        <h2>Your document is ready</h2>
+        {% if job.paragraphs %}<p>{{ 'Corrected' if job.tool == 'grammar' else 'Rewrote' }} {{ job.rewritten }} of {{ job.paragraphs }} paragraphs.</p>{% endif %}
+        <p><a class="btn" href="{{ job.download_url }}">Download {{ job.filename }}</a></p>
+        <p class="muted">The file is kept for one hour.</p>
+    </div>
+    {% elif job.state == 'failed' %}
+    <p class="flash danger" role="alert">{{ job.error or 'The document could not be completed. Please try again.' }}</p>
+    {% else %}
+    <div class="humanizer-progress" role="status" aria-live="polite">
+        <div class="humanizer-progress-heading"><strong>{{ 'Waiting in the queue' if job.state == 'queued' else 'Working on your document' }}</strong><span>{{ job.percent }}%</span></div>
+        <progress max="100" value="{{ job.percent }}"></progress>
+        <p>{% if job.total %}Working through {{ job.processed }} of {{ job.total }} paragraphs.{% else %}This page updates by itself.{% endif %}</p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

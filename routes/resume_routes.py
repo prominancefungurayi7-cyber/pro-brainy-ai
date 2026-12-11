@@ -1,4 +1,6 @@
 from flask import Blueprint, g, render_template, request
+from routes.credit_routes import PAYMENT_REQUIRED, take_credits
+from services.credits import quote_flat
 from services.gemini_service import GeminiGenerationError
 from services.resume_service import build_resume
 
@@ -17,6 +19,9 @@ def resume_generator():
         if len(name) > 150 or len(title) > 150 or len(experience) + len(skills) > 10_000:
             error, status = 'Shorten the resume details: experience and skills together must be 10,000 characters or fewer.', 422
         elif name and title and experience and skills:
+            problem = take_credits('resume', quote_flat('resume'))
+            if problem:
+                return render_template('tools/resume_generator.html', error=problem), PAYMENT_REQUIRED
             try:
                 output = build_resume(name, title, experience, skills)
                 g.tool_generated = True

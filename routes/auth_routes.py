@@ -3,6 +3,7 @@ import secrets
 from flask import Blueprint, flash, make_response, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required, login_user, logout_user
 from sqlalchemy.exc import IntegrityError
+from services.credits import grant_signup_bonus
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from models.user import User, db
@@ -77,6 +78,9 @@ def register():
     if len(password) < 12:
         flash('Password must be at least 12 characters long.', 'danger')
         return redirect(url_for('auth.register'))
+    if request.form.get('accept_terms') != 'on':
+        flash('Please accept the Terms of Service and Privacy Policy to create an account.', 'danger')
+        return redirect(url_for('auth.register'))
     if (
         len(username) > 100 or len(password) > 1024 or not _valid_registration_email(email)
         or any(ord(char) < 32 for char in username)
@@ -99,6 +103,7 @@ def register():
         db.session.rollback()
         flash('Please check your account details and try again.', 'danger')
         return redirect(url_for('auth.register'))
+    grant_signup_bonus(user.id)
     session.clear()
     session.permanent = True
     login_user(user, remember=True)

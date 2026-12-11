@@ -10,7 +10,7 @@ from models.user import AuthAttempt, db
 from services.gemini_service import _model_config
 from services.humanizer_service import humanize_text
 from services.writing_style import ai_tells, humanness_score, revision_notes
-from tests.helpers import csrf_token, register_client
+from tests.helpers import csrf_token, register_client, run_docx_job
 
 AI_PARAGRAPH = (
     "In today's rapidly evolving digital landscape, artificial intelligence plays a crucial "
@@ -52,12 +52,26 @@ class WritingStyleTests(unittest.TestCase):
 class HumanizerRevisionTests(unittest.TestCase):
     @patch('services.humanizer_service.generate_response')
     def test_remaining_tells_get_one_targeted_revision(self, mock_ai):
-        mock_ai.side_effect = [AI_PARAGRAPH.replace('In today', 'Today, in today'), HUMAN_PARAGRAPH]
-        result = humanize_text(AI_PARAGRAPH)
+        draft = AI_PARAGRAPH.replace('In today', 'Today, in today')
+        mock_ai.side_effect = [draft, draft, HUMAN_PARAGRAPH]
+        result = humanize_text(AI_PARAGRAPH, thorough=True)
         self.assertEqual(result, HUMAN_PARAGRAPH)
         revision_prompt = mock_ai.call_args_list[-1].args[0]
         self.assertIn('Fix these specific problems', revision_prompt)
         self.assertIn('leverage', revision_prompt)
+
+    @patch('services.humanizer_service.generate_response')
+    def test_standard_mode_makes_one_call_for_a_clean_rewrite(self, mock_ai):
+        mock_ai.return_value = HUMAN_PARAGRAPH
+        self.assertEqual(humanize_text(AI_PARAGRAPH), HUMAN_PARAGRAPH)
+        self.assertEqual(mock_ai.call_count, 1)
+
+    @patch('services.humanizer_service.generate_response')
+    def test_standard_mode_revises_a_draft_that_still_reads_as_ai(self, mock_ai):
+        draft = AI_PARAGRAPH.replace('In today', 'Today, in today')
+        mock_ai.side_effect = [draft, HUMAN_PARAGRAPH]
+        self.assertEqual(humanize_text(AI_PARAGRAPH), HUMAN_PARAGRAPH)
+        self.assertEqual(mock_ai.call_count, 2)
 
     @patch('services.humanizer_service.generate_response')
     def test_revision_that_changes_facts_is_discarded(self, mock_ai):
@@ -105,18 +119,16 @@ class RouteHardeningTests(unittest.TestCase):
             return AuthAttempt.query.filter_by(scope='tool').count()
 
     @patch('services.humanizer_service.generate_response')
-    def test_failed_streamed_docx_job_refunds_the_tool_use(self, mock_ai):
+    def test_failed_docx_job_refunds_the_tool_use(self, mock_ai):
         mock_ai.return_value = 'not json'
         document = Document()
         document.add_paragraph('We finished the work in 2 days.')
         source = BytesIO()
         document.save(source)
-        response = self.client.post('/humanizer', data={
-            '_csrf_token': csrf_token(self.client),
-            'file': (BytesIO(source.getvalue()), 'report.docx'),
-        }, content_type='multipart/form-data', headers={'Accept': 'text/event-stream'})
-        body = response.get_data(as_text=True)
-        self.assertIn('"type":"error"', body)
+        _response, job, data = run_docx_job(self.client, '/humanizer', {}, 'report.docx',
+                                             source.getvalue())
+        self.assertEqual(job['state'], 'failed')
+        self.assertIsNone(data)
         self.assertEqual(self._tool_reservations(), 0)
 
     def test_rate_limit_returns_json_for_fetch_requests(self):
@@ -135,7 +147,7 @@ class RouteHardeningTests(unittest.TestCase):
         self.assertEqual(response.status_code, 429)
         self.assertIn(b'Tool limit reached', response.data)
 
-    @patch('services.grammar_service.generate_response')
+    @patch('services.humanizer_service.generate_response')
     def test_grammar_rejects_oversized_text_without_calling_ai(self, mock_ai):
         response = self.client.post('/grammar', data={
             '_csrf_token': csrf_token(self.client), 'text': 'a' * 20_001,
@@ -153,6 +165,30 @@ class RouteHardeningTests(unittest.TestCase):
         prompt = mock_ai.call_args.args[0]
         self.assertIn('not the way an AI assistant does', prompt)
         self.assertIn(json.dumps('Rivers'), prompt)
+
+
+class StyleCheckTests(unittest.TestCase):
+    def test_em_dashes_and_inflated_words_are_flagged(self):
+        from services.writing_style import revision_notes
+        notes = revision_notes('Drought has a profound effect on farms — and it exacerbates poverty.')
+        self.assertIn('em dashes', notes)
+        self.assertIn('profound', notes)
+        self.assertIn('exacerbate', notes)
+
+    def test_choppy_rewrites_of_flowing_prose_are_flagged(self):
+        from services.writing_style import humanness_score, is_choppy, revision_notes
+        source = ('Because most farmers depend on rain rather than irrigation, a dry season quickly '
+                  'turns into a failed harvest for the whole household. When the maize fails in the '
+                  'silking stage, families lose both their main food and the money they would have '
+                  'used to buy seed and fertiliser for the following year. Over several seasons this '
+                  'pattern pushes households to sell cattle, which leaves them poorer when rain returns.')
+        choppy = ('Farmers depend on rain. Irrigation is rare. Dry seasons hurt harvests. Maize fails '
+                  'at silking. Families lose food. They lose money too. Seed costs money. Fertiliser '
+                  'costs money. Households sell cattle. They end up poorer.')
+        self.assertTrue(is_choppy(source, choppy))
+        self.assertFalse(is_choppy(source, source))
+        self.assertIn('short statements', revision_notes(choppy, source))
+        self.assertLess(humanness_score(source, choppy), humanness_score(source, source) + 1)
 
 
 if __name__ == '__main__':
@@ -175,14 +211,14 @@ class DeepModeReliabilityTests(unittest.TestCase):
 
         mock_ai.side_effect = rewrite
         document = Document()
-        document.add_paragraph('The survey ran for 7 days.')
-        document.add_paragraph('Most people answered quickly.')
+        document.add_paragraph('The survey ran for 7 days in every district.')
+        document.add_paragraph('Most people answered the questions quickly.')
         source = BytesIO()
         document.save(source)
         updates = list(humanize_docx_progress(source.getvalue(), thorough=True))
         result = Document(updates[-1]['file'])
-        self.assertEqual(result.paragraphs[0].text, 'The survey ran for 7 days.')
-        self.assertEqual(result.paragraphs[1].text, 'Rewritten: Most people answered quickly.')
+        self.assertEqual(result.paragraphs[0].text, 'The survey ran for 7 days in every district.')
+        self.assertEqual(result.paragraphs[1].text, 'Rewritten: Most people answered the questions quickly.')
         self.assertEqual(updates[-1]['unchanged'], 1)
         self.assertEqual(updates[-2]['preserved'], 1)
 

@@ -11,7 +11,13 @@ class User(UserMixin, db.Model):
     username = db.Column(db.String(100), nullable=False)
     email = db.Column(db.String(150), unique=True, nullable=False)
     password = db.Column(db.String(255), nullable=False)
-    subscription = db.Column(db.String(50), default='free')
+    # Prepaid credit balance (1 credit = 1 word humanized in Standard mode).
+    # Change it only through services.credits, which locks the row and writes
+    # a matching CreditTransaction.
+    credits = db.Column(db.Integer, nullable=False, default=0, server_default='0')
+    # Owner/staff accounts: tools never charge credits. Set with
+    # `flask --app app users set-unlimited`; there is no web route for it.
+    unlimited = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
 
 
 class SignupSignal(db.Model):

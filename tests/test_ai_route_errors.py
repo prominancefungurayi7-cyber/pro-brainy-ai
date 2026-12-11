@@ -86,14 +86,18 @@ class AiFailureTests(unittest.TestCase):
     @patch('routes.grammar_routes.fix_grammar',
            side_effect=GeminiGenerationError('AI is busy. Try again.'))
     def test_failed_generations_are_refunded_but_attempts_are_limited(self, _mock_generate):
-        for _ in range(15):
+        for _ in range(60):
             response = self.client.post('/grammar', data={
                 '_csrf_token': csrf_token(self.client), 'text': 'Please fix this sentence.',
             })
             self.assertEqual(response.status_code, 503)
         with app.app_context():
             self.assertEqual(AuthAttempt.query.filter_by(scope='tool').count(), 0)
-            self.assertEqual(AuthAttempt.query.filter_by(scope='tool_attempt').count(), 15)
+            self.assertEqual(AuthAttempt.query.filter_by(scope='tool_attempt').count(), 60)
+            # Every failed request returned its credits.
+            from models.credit import CreditTransaction
+            self.assertEqual(CreditTransaction.query.filter_by(kind='use').count(), 60)
+            self.assertEqual(CreditTransaction.query.filter_by(kind='refund').count(), 60)
         blocked = self.client.post('/grammar', data={
             '_csrf_token': csrf_token(self.client), 'text': 'Please fix this sentence.',
         })
