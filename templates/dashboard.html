@@ -5,32 +5,102 @@
 {% block topbar_title %}Dashboard{% endblock %}
 
 {% block content %}
-{% set tools = [
-    ('humanizer.humanizer', 'AI Humanizer', 'sparkles'),
-    ('detector.detector', 'Writing Style Review', 'scan'),
-    ('grammar.grammar', 'Grammar Fixer', 'spellcheck'),
-    ('essay.essay_generator', 'Essay Generator', 'file-text'),
-    ('composition.composition_writer', 'Composition Writer', 'pen'),
-    ('summarizer.summarizer', 'Summarizer', 'summary'),
-    ('resume.resume_generator', 'Resume Builder', 'briefcase'),
-    ('ppt.ppt_generator', 'Presentations', 'presentation'),
-] %}
 <section class="dashboard">
-    <div class="dashboard-head">
-        <h1>Welcome back, {{ user.username }}</h1>
-        <p>Choose a tool to get started.</p>
+    <div class="dash-hero">
+        <div class="dash-hero-text">
+            <p class="dash-eyebrow" data-greeting>Welcome back</p>
+            <h1>{{ user.username }}, what are we writing today?</h1>
+            <p>Rewrite, check and create in one place. Every run shows its cost before you start.</p>
+        </div>
+        <div class="dash-balance">
+            <span class="dash-balance-label">Your balance</span>
+            {% if credit_balance is none %}
+            <strong class="dash-balance-value">Unlimited</strong>
+            <span class="dash-balance-note">Owner account: tools are never charged.</span>
+            {% else %}
+            <strong class="dash-balance-value">{{ '{:,}'.format(credit_balance) }}</strong>
+            <span class="dash-balance-note">credits, about {{ '{:,}'.format(credit_balance) }} words of Standard humanizing</span>
+            <a class="btn dash-balance-btn" href="{{ url_for('billing.pricing') }}">Buy credits</a>
+            {% endif %}
+        </div>
     </div>
-    <div class="dashboard-grid">
-        {% for endpoint, label, icon_name in tools %}
-        <a class="card" href="{{ url_for(endpoint) }}">
+
+    <div class="dash-stats" aria-label="Your usage in {{ month }}">
+        <div class="dash-stat"><span>Tool runs in {{ month }}</span><strong>{{ '{:,}'.format(summary.runs) }}</strong></div>
+        <div class="dash-stat"><span>Words processed</span><strong>{{ '{:,}'.format(summary.words) }}</strong></div>
+        <div class="dash-stat"><span>Credits used</span><strong>{{ '{:,}'.format(summary.credits) if credit_balance is not none else '0' }}</strong></div>
+        <div class="dash-stat"><span>Most used tool</span><strong class="dash-stat-text">{{ summary.favourite or 'None yet' }}</strong></div>
+    </div>
+
+    <div class="dash-quick">
+        <div class="dash-quick-head">
+            <span class="card-icon">{{ icon('sparkles', 20) }}</span>
+            <div>
+                <h2>Quick humanize</h2>
+                <p>Paste text and get a natural rewrite. For Word or PDF files, open the full <a href="{{ url_for('humanizer.humanizer') }}">AI Humanizer</a>.</p>
+            </div>
+        </div>
+        <form method="POST" action="{{ url_for('humanizer.humanizer') }}" data-credit-tool="humanizer">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <label class="visually-hidden" for="quick-text">Text to humanize</label>
+            <textarea id="quick-text" name="text" rows="4" maxlength="20000" placeholder="Paste a paragraph or two here..." required></textarea>
+            <div class="dash-quick-actions">
+                <label class="visually-hidden" for="quick-quality">Mode</label>
+                <select id="quick-quality" name="quality">
+                    <option value="balanced">Standard</option>
+                    <option value="thorough">Deep (slower)</option>
+                </select>
+                <p class="cost-estimate" data-cost-estimate aria-live="polite" hidden></p>
+                <button type="submit">Humanize</button>
+            </div>
+        </form>
+    </div>
+
+    {% for heading, tools in groups %}
+    <h2 class="dash-section-title">{{ heading }}</h2>
+    <div class="dashboard-grid dash-tools">
+        {% for endpoint, label, icon_name, price_key, description in tools %}
+        <a class="card dash-tool" href="{{ url_for(endpoint) }}">
             <span class="card-icon">{{ icon(icon_name, 20) }}</span>
-            <h3>{{ label }}</h3>
+            <span class="dash-tool-body">
+                <h3>{{ label }}</h3>
+                <span class="dash-tool-desc">{{ description }}</span>
+                <span class="dash-tool-price">{{ short_price(price_key) }}</span>
+            </span>
             <span class="card-arrow">{{ icon('arrow-right', 16) }}</span>
         </a>
         {% endfor %}
     </div>
+    {% endfor %}
+
+    <div class="dash-panels">
+        <div class="dash-panel">
+            <h2>Recent activity</h2>
+            {% if summary.recent %}
+            <ul class="dash-activity">
+                {% for item in summary.recent %}
+                <li>
+                    <span class="dash-activity-tool">{{ item.tool }}</span>
+                    <span class="dash-activity-meta">{% if item.words %}{{ '{:,}'.format(item.words) }} words · {% endif %}{% if credit_balance is not none %}{{ '{:,}'.format(item.credits) }} credits · {% endif %}{{ item.ago }}</span>
+                </li>
+                {% endfor %}
+            </ul>
+            <a class="dash-panel-link" href="{{ url_for('billing.pricing') }}">See all credit activity</a>
+            {% else %}
+            <p class="dash-empty">Nothing yet. Your finished runs will appear here.</p>
+            {% endif %}
+        </div>
+        <div class="dash-panel dash-tip">
+            <h2>Tip of the day</h2>
+            <p data-tip>{{ tip }}</p>
+            <script id="dash-tips" type="application/json">{{ tips|tojson }}</script>
+            <button type="button" class="dash-tip-next" data-next-tip>Another tip</button>
+        </div>
+    </div>
+
     {% if config.TEMPORARY_ACCOUNT_STORAGE %}
     <div class="dashboard-callout"><p>Preview accounts may reset. Save important downloads.</p></div>
     {% endif %}
 </section>
+<script defer src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
 {% endblock %}

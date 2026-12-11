@@ -121,6 +121,18 @@ def price_text(tool):
     return f'{FLAT_PRICES[tool]:,} credits per resume'
 
 
+def short_price(tool):
+    """A compact price for small labels, e.g. '0.5 credits/word'."""
+    if tool == 'humanizer':
+        return f"{WORD_RATES['humanizer']:g}–{WORD_RATES['humanizer_deep']:g} credits/word"
+    if tool in WORD_RATES:
+        rate = WORD_RATES[tool]
+        return f'{rate:g} credit{"" if rate == 1 else "s"}/word'
+    if tool in PER_SLIDE:
+        return f'{PER_SLIDE[tool]:,} credits/slide'
+    return f'{FLAT_PRICES[tool]:,} credits each'
+
+
 def client_rates():
     """The numbers static/js/credits.js needs to quote in the browser."""
     return {'words': WORD_RATES, 'flat': FLAT_PRICES, 'slides': PER_SLIDE}
@@ -245,3 +257,40 @@ def ledger_balance(user_id):
     total = db.session.query(db.func.coalesce(db.func.sum(CreditTransaction.delta), 0)).filter(
         CreditTransaction.user_id == user_id).scalar()
     return int(total)
+
+
+def _aware(moment):
+    """SQLite returns naive datetimes; they are stored in UTC."""
+    from datetime import timezone
+
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+def usage_summary(user_id, now=None, scan=500):
+    """This month's completed tool runs and the latest activity, for the dashboard.
+
+    Runs whose credits were refunded (the request failed) are not counted.
+    Only the latest ``scan`` ledger rows are read, so the page stays fast.
+    """
+    from collections import Counter
+    from datetime import datetime, timezone
+
+    now = now or datetime.now(timezone.utc)
+    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    rows = (CreditTransaction.query.filter_by(user_id=user_id)
+            .filter(CreditTransaction.kind.in_(('use', 'refund')))
+            .order_by(CreditTransaction.id.desc()).limit(scan).all())
+    refunded = {row.reference for row in rows if row.kind == 'refund'}
+    runs = [row for row in rows if row.kind == 'use' and f'use:{row.id}' not in refunded]
+    this_month = [row for row in runs if _aware(row.created_at) >= month_start]
+    tools = Counter(TOOL_LABELS.get(row.tool, row.tool or 'Tool').split(' (')[0] for row in this_month)
+    return {
+        'runs': len(this_month),
+        'words': sum(row.words or 0 for row in this_month),
+        'credits': -sum(row.delta for row in this_month),
+        'favourite': tools.most_common(1)[0][0] if tools else None,
+        'recent': [{
+            'tool': TOOL_LABELS.get(row.tool, row.tool or 'Tool'),
+            'words': row.words, 'credits': -row.delta, 'when': _aware(row.created_at),
+        } for row in runs[:6]],
+    }
