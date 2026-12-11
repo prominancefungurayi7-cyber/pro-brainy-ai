@@ -18,7 +18,9 @@ def essay_generator():
         except (ValueError, TypeError):
             word_count = 500
 
-        if topic:
+        if len(topic) > 500:
+            error, status = 'Keep the essay topic to 500 characters or fewer.', 422
+        elif topic:
             try:
                 output = generate_essay(topic, word_count, education_level)
                 g.tool_generated = True

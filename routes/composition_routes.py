@@ -20,7 +20,9 @@ def composition_writer():
         except (ValueError, TypeError):
             word_count = 300
 
-        if topic:
+        if len(topic) > 500:
+            error, status = 'Keep the composition topic to 500 characters or fewer.', 422
+        elif topic:
             try:
                 output = generate_composition(topic, word_count, education_level)
                 g.tool_generated = True

@@ -45,7 +45,9 @@ def ppt_generator():
         except (ValueError, TypeError):
             slides = 5
 
-        if topic:
+        if len(topic) > 500 or len(audience or '') > 200:
+            error, status = 'Keep the topic to 500 characters and the audience to 200 or fewer.', 422
+        elif topic:
             try:
                 output = generate_presentation(topic, audience, slides)
                 g.tool_generated = True

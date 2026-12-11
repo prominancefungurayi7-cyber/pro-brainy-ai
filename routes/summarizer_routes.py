@@ -1,6 +1,7 @@
 from flask import Blueprint, g, render_template, request
 from services.gemini_service import GeminiGenerationError
 from services.summarizer_service import summarize_text
+from services.upload_text import UploadTextError, check_text_length
 
 summarizer_bp = Blueprint('summarizer', __name__)
 
@@ -12,6 +13,10 @@ def summarizer():
     if request.method == 'POST':
         text = (request.form.get('text') or '').strip()
         style = request.form.get('style', 'concise')
+        try:
+            check_text_length(text)
+        except UploadTextError as exc:
+            return render_template('tools/summarizer.html', error=str(exc)), 422
         if text:
             try:
                 output = summarize_text(text, style)

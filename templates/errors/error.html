@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} | Pro Brainy AI{% endblock %}
+{% block topbar_title %}{{ title }}{% endblock %}
+
+{% block content %}
+<section class="auth-container">
+    <h1>{{ title }}</h1>
+    <p class="lead">{{ message }}</p>
+    <p><a class="btn" href="{{ url_for('home') }}">Go home</a></p>
+</section>
+{% endblock %}

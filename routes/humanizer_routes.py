@@ -5,14 +5,14 @@ import logging
 from queue import Empty, Queue
 from threading import BoundedSemaphore, Event, Thread
 from io import BytesIO
-from flask import Blueprint, Response, flash, g, redirect, render_template, request, send_file, stream_with_context, url_for
-from flask_login import current_user, login_required
+from flask import Blueprint, Response, g, render_template, request, send_file, stream_with_context
 from werkzeug.utils import secure_filename
 from services.humanizer_service import (
-    DocumentHumanizationError, build_voice_profile, humanize_docx,
+    DocumentHumanizationError, humanize_docx,
     humanize_docx_progress, humanize_text,
 )
-from models.user import UserVoiceProfile, db
+from models.user import db
+from services.auth_security import refund_tool_reservation
 from services.upload_text import UploadTextError, check_text_length, read_uploaded_text
 
 
@@ -27,9 +27,20 @@ def _event(payload):
     return 'data: ' + json.dumps(payload, separators=(',', ':')) + '\n\n'
 
 
-def _stream_docx(content, download_name, voice_sample=None, voice_profile=None,
-                 thorough=False):
+def _refund(reservation_id):
+    # A streamed job is charged up front; give the use back when it fails.
+    if reservation_id is None:
+        return
+    try:
+        refund_tool_reservation(reservation_id)
+    except Exception:
+        db.session.rollback()
+        logging.getLogger(__name__).exception('Could not refund a failed document job')
+
+
+def _stream_docx(content, download_name, thorough=False, reservation_id=None):
     if not _DOCX_JOB_SLOTS.acquire(blocking=False):
+        _refund(reservation_id)
         yield _event({'type': 'error', 'message': 'Document processing is busy. Please try again shortly.'})
         return
     updates = Queue()
@@ -37,7 +48,7 @@ def _stream_docx(content, download_name, voice_sample=None, voice_profile=None,
 
     def process_document():
         try:
-            for update in humanize_docx_progress(content, voice_sample, voice_profile, thorough):
+            for update in humanize_docx_progress(content, thorough):
                 if cancelled.is_set():
                     break
                 updates.put(update)
@@ -83,9 +94,11 @@ def _stream_docx(content, download_name, voice_sample=None, voice_profile=None,
                 })
             yield _event({'type': 'complete', 'percent': 100})
     except DocumentHumanizationError as exc:
+        _refund(reservation_id)
         yield _event({'type': 'error', 'message': str(exc)})
     except Exception:
         logging.getLogger(__name__).exception('Document humanization stream failed')
+        _refund(reservation_id)
         yield _event({'type': 'error', 'message': 'The document could not be completed. Please try again.'})
     finally:
         cancelled.set()
@@ -96,11 +109,9 @@ def humanizer():
     output = None
     orig_filename = None
     error = None
-    saved_voice = db.session.get(UserVoiceProfile, current_user.id)
-    voice_profile = saved_voice.style_guide if saved_voice else None
+    notice = None
 
     if request.method == 'POST':
-        voice_sample = (request.form.get('voice_sample') or '').strip()[:1500]
         thorough = request.form.get('quality') == 'thorough'
         uploaded_file = request.files.get('file')
         if uploaded_file and uploaded_file.filename.lower().endswith('.docx'):
@@ -110,8 +121,10 @@ def humanizer():
             if 'text/event-stream' in request.headers.get('Accept', ''):
                 g.tool_streaming = True
                 response = Response(
-                    stream_with_context(_stream_docx(content, download_name,
-                                                     voice_sample, voice_profile, thorough)),
+                    stream_with_context(_stream_docx(
+                        content, download_name, thorough,
+                        reservation_id=getattr(g, 'tool_reservation_id', None),
+                    )),
                     mimetype='text/event-stream',
                 )
                 response.headers['Cache-Control'] = 'no-store'
@@ -122,13 +135,11 @@ def humanizer():
                 return render_template(
                     'tools/humanizer.html',
                     error='Document processing is busy. Please try again shortly.',
-                    voice_profile=voice_profile,
                 ), 429
             try:
-                processed = humanize_docx(content, voice_sample, voice_profile, thorough)
+                processed = humanize_docx(content, thorough)
             except DocumentHumanizationError as exc:
-                return render_template('tools/humanizer.html', error=str(exc),
-                                       voice_profile=voice_profile), 422
+                return render_template('tools/humanizer.html', error=str(exc)), 422
             finally:
                 _DOCX_JOB_SLOTS.release()
             g.tool_generated = True
@@ -151,45 +162,22 @@ def humanizer():
 
         if error is None and user_text and user_text.strip():
             try:
-                output = humanize_text(user_text.strip(), voice_sample, voice_profile, thorough)
+                output = humanize_text(user_text.strip(), thorough)
                 g.tool_generated = True
+                unchanged = getattr(output, 'unchanged_sections', 0)
+                if unchanged:
+                    notice = (
+                        f'{unchanged} of {output.total_sections} sections could not be rewritten '
+                        'without changing facts, so they were kept exactly as you wrote them.'
+                    )
             except DocumentHumanizationError as exc:
                 error = str(exc)
         elif error is None:
             error = 'Please paste text or upload a .txt, .pdf, or .docx file to humanize.'
 
     return render_template('tools/humanizer.html', output=output, error=error,
-                           orig_filename=orig_filename, voice_profile=voice_profile), (422 if error else 200)
-
-
-@humanizer_bp.route('/humanizer/voice', methods=['POST'])
-@login_required
-def save_voice():
-    try:
-        style_guide = build_voice_profile(request.form.get('writing_samples'))
-    except DocumentHumanizationError as exc:
-        flash(str(exc), 'danger')
-        return redirect(url_for('humanizer.humanizer'))
-    profile = db.session.get(UserVoiceProfile, current_user.id)
-    if profile is None:
-        db.session.add(UserVoiceProfile(user_id=current_user.id, style_guide=style_guide))
-    else:
-        profile.style_guide = style_guide
-    db.session.commit()
-    g.tool_generated = True
-    flash('Your writing voice has been saved. The original samples were not stored.', 'success')
-    return redirect(url_for('humanizer.humanizer'))
-
-
-@humanizer_bp.route('/humanizer/voice/delete', methods=['POST'])
-@login_required
-def delete_voice():
-    profile = db.session.get(UserVoiceProfile, current_user.id)
-    if profile:
-        db.session.delete(profile)
-        db.session.commit()
-    flash('Your saved writing voice was removed.', 'success')
-    return redirect(url_for('humanizer.humanizer'))
+                           orig_filename=orig_filename,
+                           notice=notice), (422 if error else 200)
 
 
 @humanizer_bp.route('/humanizer/download', methods=['POST'])

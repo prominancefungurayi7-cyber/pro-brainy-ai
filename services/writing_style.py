@@ -1,0 +1,202 @@
+"""Shared rules for natural, human-sounding writing.
+
+The same list of machine-writing "tells" drives three things:
+  * the instructions every writing prompt gives the model,
+  * a deterministic score used to pick the best of several rewrites,
+  * a report of the tells that survived, used for one targeted revision.
+Keeping them in one place means the prompt and the checker never disagree.
+"""
+
+import re
+import statistics
+from difflib import SequenceMatcher
+
+# Words and phrases that appear far more often in model output than in
+# ordinary human prose. Matching is case-insensitive on word boundaries.
+AI_VOCABULARY = (
+    'delve', 'delves', 'delving', 'tapestry', 'testament', 'realm', 'landscape',
+    'pivotal', 'crucial', 'paramount', 'vital', 'robust', 'seamless', 'seamlessly',
+    'leverage', 'leveraging', 'harness', 'harnessing', 'foster', 'fostering',
+    'unlock', 'unlocking', 'unleash', 'elevate', 'empower', 'empowering',
+    'embark', 'navigate the', 'navigating the', 'underscore', 'underscores',
+    'showcase', 'showcases', 'showcasing', 'ever-evolving', 'rapidly evolving',
+    'ever-changing', 'game-changer', 'game changer', 'cutting-edge', 'holistic',
+    'synergy', 'paradigm', 'multifaceted', 'myriad', 'plethora', 'intricate',
+    'intricacies', 'meticulous', 'meticulously', 'commendable', 'noteworthy',
+    'transformative', 'unprecedented', 'groundbreaking', 'in the realm of',
+    'a testament to', 'stands as', 'serves as a', 'plays a crucial role',
+    'plays a vital role', 'plays a pivotal role', 'it is important to note',
+    "it's important to note", 'it is worth noting', "it's worth noting",
+    "in today's world", "in today's fast-paced", 'in this day and age',
+    'at the end of the day', 'when it comes to', 'a wide range of',
+    'a deep dive', 'dive into', 'shed light on', 'pave the way', 'paving the way',
+    'the power of', 'the importance of', 'in summary', 'in conclusion',
+    'to sum up', 'ultimately,', 'overall,', 'navigate', 'resonate', 'resonates',
+    'streamline', 'streamlines', 'streamlining', 'bustling', 'vibrant',
+)
+
+# Transitions that models stack at the start of sentences.
+STOCK_OPENERS = (
+    'furthermore', 'moreover', 'additionally', 'in addition', 'consequently',
+    'thus', 'hence', 'therefore', 'notably', 'importantly', 'ultimately',
+    'overall', 'in conclusion', 'in summary', 'firstly', 'secondly', 'lastly',
+    'in essence', 'indeed', 'interestingly',
+)
+
+_VOCAB_RE = re.compile(
+    r'(?<![\w-])(?:' + '|'.join(re.escape(term) for term in sorted(AI_VOCABULARY, key=len, reverse=True))
+    + r')(?:s|es|d|ed|ing)?(?![\w-])',
+    re.IGNORECASE,
+)
+_OPENER_RE = re.compile(
+    r'(?:^|[.!?]["\')\]]?\s+)(' + '|'.join(re.escape(term) for term in STOCK_OPENERS) + r')\b,?',
+    re.IGNORECASE,
+)
+# "A, B, and C" - a list of three short items, the reflexive model rhythm.
+_TRIAD_RE = re.compile(r'\b[\w-]+(?: [\w-]+){0,2}, [\w-]+(?: [\w-]+){0,2},? and [\w-]+', re.IGNORECASE)
+_NOT_ONLY_RE = re.compile(r"\bnot (?:only|just|merely)\b[^.!?]{0,80}\bbut(?: also)?\b", re.IGNORECASE)
+_SENTENCE_RE = re.compile(r'[^.!?\n]+[.!?]*')
+_WORD_RE = re.compile(r"[A-Za-z0-9']+")
+
+NATURAL_WRITING_RULES = (
+    'Write the way a thoughtful, skilled person writes, not the way an AI assistant does. '
+    'Vary sentence length on purpose: mix some short, direct sentences with longer ones, and '
+    'vary how sentences begin. Short sentences must still read as complete, natural speech, '
+    'never clipped or headline-like. Prefer concrete, specific verbs and plain words. Use active voice '
+    'unless the passive is clearly better. Do not use these overused words or phrases: '
+    'delve, tapestry, testament, realm, landscape, pivotal, crucial, vital, robust, seamless, '
+    'leverage, harness, foster, unlock, unleash, elevate, empower, embark, navigate, underscore, '
+    'showcase, ever-evolving, game-changer, cutting-edge, holistic, multifaceted, myriad, '
+    'plethora, intricate, meticulous, transformative, unprecedented, "plays a crucial role", '
+    '"it is important to note", "in today\'s world", "when it comes to", "in conclusion" '
+    '(a word used in its literal or technical sense, such as "vital signs", may stay). '
+    'Do not open sentences with stock transitions such as Furthermore, Moreover, Additionally, '
+    'Consequently, Ultimately or Overall; connect ideas through the sentences themselves. '
+    'Avoid reflexive lists of three, "not only ... but also" constructions, em-dash chains, '
+    'rhetorical questions that you answer yourself, and a summarising sentence at the end of '
+    'every paragraph. '
+)
+
+HUMANIZE_RULES = (
+    NATURAL_WRITING_RULES
+    + 'Keep every idea, point and example from the original: do not summarise, merge points '
+    'away or drop detail, and keep the length close to the original. Keep the meaning, facts, '
+    'names, numbers, citations, quotations, degree of certainty and the register of the '
+    'original (academic stays academic, casual stays casual). Use contractions only where the '
+    'register allows them. Rewrite the sentence structure, not just individual words. Do not '
+    'add facts, examples, anecdotes or opinions, and do not insert deliberate errors or typos. '
+)
+
+
+def sentences(text):
+    return [s.strip() for s in _SENTENCE_RE.findall(text or '') if _WORD_RE.search(s)]
+
+
+def _word_count(text):
+    return len(_WORD_RE.findall(text or ''))
+
+
+def content_word_count(text):
+    """Words that carry content: filler phrases and stock openers are not counted.
+
+    A good humanized rewrite drops filler such as "In today's rapidly evolving
+    landscape" or "it is important to note that", so it is legitimately shorter
+    than the source. Length checks compare against this count, not the raw one.
+    """
+    text = text or ''
+    filler = sum(_word_count(m.group(0)) for m in _VOCAB_RE.finditer(text))
+    filler += sum(_word_count(m.group(1)) for m in _OPENER_RE.finditer(text))
+    return max(1, _word_count(text) - filler)
+
+
+def word_range(source):
+    """(minimum, maximum) word count for a faithful rewrite of source."""
+    return round(content_word_count(source) * 0.85), round(_word_count(source) * 1.15)
+
+
+def ai_tells(text):
+    """Return the machine-writing patterns found in text, for scoring and revision."""
+    text = text or ''
+    vocab = sorted({match.group(0).casefold() for match in _VOCAB_RE.finditer(text)})
+    openers = sorted({match.group(1).casefold() for match in _OPENER_RE.finditer(text)})
+    lengths = [_word_count(sentence) for sentence in sentences(text)]
+    uniform = False
+    if len(lengths) >= 4:
+        mean = statistics.mean(lengths)
+        uniform = mean > 0 and statistics.pstdev(lengths) / mean < 0.25
+    return {
+        'vocabulary': vocab,
+        'openers': openers,
+        'triads': len(_TRIAD_RE.findall(text)),
+        'not_only': len(_NOT_ONLY_RE.findall(text)),
+        'em_dashes': text.count('—'),
+        'uniform_rhythm': uniform,
+    }
+
+
+def burstiness(text):
+    """Coefficient of variation of sentence length; human prose is usually higher."""
+    lengths = [_word_count(sentence) for sentence in sentences(text)]
+    if len(lengths) < 2:
+        return 0.0
+    mean = statistics.mean(lengths)
+    return statistics.pstdev(lengths) / mean if mean else 0.0
+
+
+def humanness_score(source, candidate):
+    """Higher is better. Rewards natural rhythm, penalises tells and lost content."""
+    tells = ai_tells(candidate)
+    source_tells = ai_tells(source)
+    score = 0.0
+    score -= 2.0 * len(tells['vocabulary'])
+    score -= 1.5 * len(tells['openers'])
+    score -= 0.75 * max(0, tells['triads'] - 1)
+    score -= 1.0 * tells['not_only']
+    score -= 0.5 * max(0, tells['em_dashes'] - source_tells['em_dashes'])
+    score -= 1.0 if tells['uniform_rhythm'] else 0.0
+    score += min(burstiness(candidate), 0.8) * 2.5
+
+    source_words = max(1, _word_count(source))
+    if source_words >= 25:
+        # Shrinking below the source's real content usually means ideas were dropped.
+        content_ratio = _word_count(candidate) / content_word_count(source)
+        ratio = _word_count(candidate) / source_words
+        if content_ratio < 0.85:
+            score -= (0.85 - content_ratio) * 15
+        elif ratio > 1.3:
+            score -= (ratio - 1.3) * 10
+
+    if SequenceMatcher(None, source.casefold(), candidate.casefold()).ratio() > 0.92:
+        score -= 1.5
+    return score
+
+
+def length_is_faithful(source, candidate, *, low=0.7, high=1.6):
+    """Reject rewrites that clearly dropped or padded content.
+
+    The lower bound is measured against the source's content words, so removing
+    filler is allowed; the upper bound against its full length.
+    """
+    source_words = _word_count(source)
+    if source_words < 25:
+        return True
+    words = _word_count(candidate)
+    return words >= low * content_word_count(source) and words <= high * source_words
+
+
+def revision_notes(text):
+    """Plain-language list of the tells still present, or '' when there are none worth fixing."""
+    tells = ai_tells(text)
+    notes = []
+    if tells['vocabulary']:
+        notes.append('replace these overused words or phrases unless one is used literally '
+                     'or as a technical term: ' + ', '.join(tells['vocabulary'][:15]))
+    if tells['openers']:
+        notes.append('stop opening sentences with: ' + ', '.join(tells['openers']))
+    if tells['triads'] > 1:
+        notes.append('break up the repeated lists of three')
+    if tells['not_only']:
+        notes.append('rewrite the "not only ... but also" constructions')
+    if tells['uniform_rhythm']:
+        notes.append('the sentences are all a similar length; mix short and long sentences')
+    return '; '.join(notes)

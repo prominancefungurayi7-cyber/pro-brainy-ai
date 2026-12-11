@@ -14,7 +14,9 @@ def resume_generator():
         title = (request.form.get('title') or '').strip()
         experience = (request.form.get('experience') or '').strip()
         skills = (request.form.get('skills') or '').strip()
-        if name and title and experience and skills:
+        if len(name) > 150 or len(title) > 150 or len(experience) + len(skills) > 10_000:
+            error, status = 'Shorten the resume details: experience and skills together must be 10,000 characters or fewer.', 422
+        elif name and title and experience and skills:
             try:
                 output = build_resume(name, title, experience, skills)
                 g.tool_generated = True

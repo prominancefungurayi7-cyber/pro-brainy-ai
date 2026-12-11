@@ -8,7 +8,7 @@ to call Gemini for two cases. Remove `--limit` only when the API quota and cost 
 The script never calls Gemini without `--live`. Keep review files local; they may contain
 private writing. Do not commit user submissions.
 
-For each output, have two people independently rate naturalness, voice match, and meaning
+For each output, have two people independently rate naturalness and meaning
 preservation from 1 (poor) to 5 (excellent), then record specific edits or lost facts.
 Compare a new release against the previous one on the same cases without showing reviewers
 which release produced which text. Expand the set with consented, anonymized user examples.

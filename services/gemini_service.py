@@ -1,6 +1,8 @@
 import concurrent.futures
 import logging
 import re
+import threading
+import time
 
 from google import genai
 from google.genai import errors as genai_errors
@@ -68,6 +70,34 @@ def _extract_text_from_response(response):
     return None
 
 
+# When a model reports overload, try the others first for a short while
+# instead of paying for a failed round trip on every request.
+OVERLOAD_COOLDOWN_SECONDS = 30
+_cooldown_until = {}
+_cooldown_lock = threading.Lock()
+
+
+def _mark_overloaded(model_name):
+    with _cooldown_lock:
+        _cooldown_until[model_name] = time.monotonic() + OVERLOAD_COOLDOWN_SECONDS
+
+
+def _models_in_order():
+    now = time.monotonic()
+    with _cooldown_lock:
+        cooling = {name for name, until in _cooldown_until.items() if until > now}
+    return [m for m in MODELS if m not in cooling] + [m for m in MODELS if m in cooling]
+
+
+def _was_cut_off(response):
+    """True when the model stopped at its token limit instead of finishing."""
+    candidates = getattr(response, 'candidates', None) or []
+    if not candidates:
+        return False
+    reason = getattr(candidates[0], 'finish_reason', None)
+    return getattr(reason, 'name', str(reason or '')).upper().endswith('MAX_TOKENS')
+
+
 def _parse_retry_seconds(exc_text):
     if not exc_text:
         return None
@@ -94,6 +124,27 @@ def _is_rate_limit_error(error_text):
         or 'rate limit' in lowered
         or 'resource_exhausted' in lowered
     )
+
+
+# Thinking tokens count toward max_output_tokens. Without a cap, a Gemini 3
+# model can spend a small budget on reasoning and return truncated JSON such as
+# 'Here is the JSON requested:\n```'. Writing and extraction tasks here need
+# little reasoning, so keep it low and leave headroom for what remains.
+THINKING_HEADROOM_TOKENS = 1024
+
+
+def _model_config(model_name, config):
+    if config is not None and not isinstance(config, dict):
+        return config
+    options = dict(config or {})
+    if 'thinking_config' not in options:
+        if model_name.startswith('gemini-2.5-flash'):
+            options['thinking_config'] = {'thinking_budget': 0}
+        elif model_name.startswith('gemini-3'):
+            options['thinking_config'] = {'thinking_level': 'low'}
+            if 'max_output_tokens' in options:
+                options['max_output_tokens'] += THINKING_HEADROOM_TOKENS
+    return options or None
 
 
 def _generate_with_model(model_name, prompt, config=None):
@@ -129,9 +180,16 @@ def generate_response(prompt, *, config=None, raise_on_error=False):
     last_error = None
     saw_rate_limit = False
     retry_seconds = None
-    for candidate_model in MODELS:
+    for candidate_model in _models_in_order():
         try:
-            response = _generate_with_model(candidate_model, prompt, config=config)
+            response = _generate_with_model(
+                candidate_model, prompt, config=_model_config(candidate_model, config),
+            )
+            if _was_cut_off(response):
+                # A truncated answer looks complete to callers; try another model.
+                logging.getLogger(__name__).warning('Gemini %s hit its output limit', candidate_model)
+                last_error = RuntimeError(f'Model {candidate_model} stopped at its output limit.')
+                continue
             text = _extract_text_from_response(response)
             if text:
                 return text
@@ -144,10 +202,12 @@ def generate_response(prompt, *, config=None, raise_on_error=False):
             if _is_rate_limit_error(error_text):
                 saw_rate_limit = True
                 retry_seconds = _parse_retry_seconds(error_text) or retry_seconds
+                _mark_overloaded(candidate_model)
                 continue
         except genai_errors.ServerError as error:
             last_error = error
             error_text = str(error)
+            _mark_overloaded(candidate_model)
             if _is_rate_limit_error(error_text):
                 saw_rate_limit = True
                 retry_seconds = _parse_retry_seconds(error_text) or retry_seconds

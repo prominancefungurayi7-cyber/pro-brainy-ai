@@ -14,6 +14,23 @@ from services.summarizer_service import summarize_text
 
 
 class GeminiServiceTests(unittest.TestCase):
+    def setUp(self):
+        from services import gemini_service
+        gemini_service._cooldown_until.clear()
+        self.addCleanup(gemini_service._cooldown_until.clear)
+
+    @patch('services.gemini_service._client', object())
+    @patch('services.gemini_service._generate_with_model')
+    def test_overloaded_model_is_tried_last_for_a_while(self, mock_generate):
+        overloaded = genai_errors.ServerError(503, {
+            'error': {'code': 503, 'message': 'high demand', 'status': 'UNAVAILABLE'}
+        })
+        mock_generate.side_effect = [overloaded, SimpleNamespace(text='First.'),
+                                     SimpleNamespace(text='Second.')]
+        self.assertEqual(generate_response('Hello'), 'First.')
+        self.assertEqual(generate_response('Hello again'), 'Second.')
+        self.assertNotEqual(mock_generate.call_args_list[2].args[0], 'gemini-2.5-flash')
+
     def test_generate_response_without_api_key(self):
         with patch('services.gemini_service._client', None):
             result = generate_response('Hello')
@@ -62,7 +79,8 @@ class ToolServiceTests(unittest.TestCase):
         self.assertEqual(result, 'Natural text.')
         prompt = mock_generate.call_args[0][0]
         self.assertIn('AI text', prompt)
-        self.assertIn('Keep its meaning, facts, names, numbers, citations', prompt)
+        self.assertIn('Keep the meaning, facts, names, numbers, citations', prompt)
+        self.assertIn('do not summarise', prompt)
         self.assertNotIn('primary school', prompt.lower())
 
     @patch('services.resume_service.generate_response', return_value='Resume draft.')

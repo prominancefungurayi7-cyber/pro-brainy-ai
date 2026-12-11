@@ -72,7 +72,7 @@ class AppRouteTests(unittest.TestCase):
         guest = app.test_client()
         response = guest.get('/', follow_redirects=True)
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b'Your ideas deserve to sound like', response.data)
+        self.assertIn(b'<h2>Sign in</h2>', response.data)
         self.assertIn(b'Create an account', response.data)
         self.assertIn(b'name="_csrf_token"', response.data)
         self.assertNotIn(b'/resume', response.data)
@@ -122,12 +122,10 @@ class ServiceIntegrationTests(unittest.TestCase):
         mock_generate.return_value = 'Humanized text.'
         response = self.client.post('/humanizer', data={
             '_csrf_token': csrf_token(self.client), 'text': 'robotic text',
-            'voice_sample': 'I write in short, direct sentences.',
         })
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'Humanized text.', response.data)
         prompt = mock_generate.call_args.args[0]
-        self.assertIn('I write in short, direct sentences.', prompt)
         self.assertIn('robotic text', prompt)
 
     @patch('services.detector_service.generate_response')

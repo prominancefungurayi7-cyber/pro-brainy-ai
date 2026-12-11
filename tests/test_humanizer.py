@@ -6,7 +6,7 @@ from unittest.mock import patch
 from docx import Document
 
 from app import app
-from models.user import UserVoiceProfile, db
+from models.user import db
 from services.humanizer_service import humanize_text
 from services.gemini_service import GeminiGenerationError
 from tests.helpers import csrf_token, register_client
@@ -47,41 +47,21 @@ class HumanizerQualityTests(unittest.TestCase):
         self.assertEqual(humanize_text(source), 'We finished the task in 2 days.')
         self.assertEqual(mock_ai.call_count, 2)
 
-    @patch('routes.humanizer_routes.build_voice_profile')
-    @patch('services.humanizer_service.generate_response', return_value='We finished in 2 days.')
-    def test_saved_voice_is_used_and_can_be_deleted(self, mock_ai, mock_profile):
-        mock_profile.return_value = 'Short, direct sentences with everyday words.'
-        response = self.client.post('/humanizer/voice', data={
-            '_csrf_token': csrf_token(self.client),
-            'writing_samples': 'This is my own writing. ' * 8,
-        })
-        self.assertEqual(response.status_code, 302)
-        with app.app_context():
-            profile = UserVoiceProfile.query.one()
-            self.assertEqual(profile.style_guide, mock_profile.return_value)
-            self.assertNotIn('This is my own writing', profile.style_guide)
-        self.assertIn(b'Short, direct sentences', self.client.get('/humanizer').data)
-        response = self.client.post('/humanizer', data={
-            '_csrf_token': csrf_token(self.client), 'text': 'The task was finished in 2 days.',
-        })
-        self.assertEqual(response.status_code, 200)
-        self.assertIn(mock_profile.return_value, mock_ai.call_args.args[0])
-        self.assertEqual(self.client.post('/humanizer/voice/delete', data={
-            '_csrf_token': csrf_token(self.client),
-        }).status_code, 302)
-        with app.app_context():
-            self.assertEqual(UserVoiceProfile.query.count(), 0)
+    def test_voice_feature_is_gone(self):
+        page = self.client.get('/humanizer').data
+        self.assertNotIn(b'voice', page.lower())
+        self.assertEqual(self.client.post('/humanizer/voice', data={
+            '_csrf_token': csrf_token(self.client), 'writing_samples': 'x' * 200,
+        }).status_code, 404)
 
-    @patch('routes.humanizer_routes.build_voice_profile', return_value='Short, direct sentences.')
-    def test_saved_voice_is_private_to_its_account(self, _mock_profile):
-        self.client.post('/humanizer/voice', data={
-            '_csrf_token': csrf_token(self.client),
-            'writing_samples': 'A paragraph I wrote myself. ' * 6,
+    @patch('services.humanizer_service.generate_response')
+    def test_pasted_text_is_kept_in_the_box_after_an_error(self, mock_ai):
+        mock_ai.side_effect = GeminiGenerationError('AI is busy. Please try again later.')
+        response = self.client.post('/humanizer', data={
+            '_csrf_token': csrf_token(self.client), 'text': 'My draft about 2 rivers.',
         })
-        other_client = app.test_client()
-        register_client(other_client, username='Other member', email='other@example.com')
-        self.assertNotIn(b'Short, direct sentences.', other_client.get('/humanizer').data)
-        self.assertIn(b'Short, direct sentences.', self.client.get('/humanizer').data)
+        self.assertEqual(response.status_code, 422)
+        self.assertIn(b'My draft about 2 rivers.</textarea>', response.data)
 
     @patch('services.humanizer_service.generate_response')
     def test_docx_retries_changed_number_and_keeps_heading(self, mock_ai):
@@ -130,30 +110,29 @@ class HumanizerQualityTests(unittest.TestCase):
         self.assertEqual(result.paragraphs[1].text, 'The team discussed the plan.')
 
     @patch('services.humanizer_service.generate_response')
-    def test_thorough_docx_compares_two_rewrites_in_one_ai_call(self, mock_ai):
+    def test_thorough_docx_compares_two_independent_rewrites(self, mock_ai):
         document = Document()
         document.add_heading('Results', level=1)
         document.add_paragraph('The task was finished in 2 days.')
         source = BytesIO()
         document.save(source)
-        mock_ai.return_value = json.dumps([{
-            'id': 0,
-            'text': 'The work was completed in 2 days.',
-            'alternative_text': 'We finished the task in 2 days.',
-        }])
+        mock_ai.side_effect = [
+            json.dumps([{'id': 0, 'text': 'Furthermore, the task was completed in 2 days.'}]),
+            json.dumps([{'id': 0, 'text': 'We finished the task in 2 days.'}]),
+        ]
         response = self.client.post('/humanizer', data={
             '_csrf_token': csrf_token(self.client),
             'quality': 'thorough',
             'file': (BytesIO(source.getvalue()), 'results.docx'),
         }, content_type='multipart/form-data')
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(mock_ai.call_count, 1)
-        self.assertIn('alternative_text', mock_ai.call_args.kwargs['config']['response_json_schema']['items']['required'])
+        # Two separate full rewrites (no combined two-answer response to cut short),
+        # then one targeted revision is skipped because the winner has no tells.
+        self.assertEqual(mock_ai.call_count, 2)
+        self.assertIn('different, equally faithful', mock_ai.call_args_list[1].args[0])
         result = Document(BytesIO(response.data))
         self.assertEqual(result.paragraphs[0].text, 'Results')
-        self.assertIn(result.paragraphs[1].text, {
-            'The work was completed in 2 days.', 'We finished the task in 2 days.',
-        })
+        self.assertEqual(result.paragraphs[1].text, 'We finished the task in 2 days.')
 
     @patch('services.humanizer_service.time.sleep')
     @patch('services.humanizer_service.generate_response')
@@ -164,10 +143,8 @@ class HumanizerQualityTests(unittest.TestCase):
         document.save(source)
         mock_ai.side_effect = [
             GeminiGenerationError('AI is busy. Please retry in about 2 seconds.'),
-            json.dumps([{
-                'id': 0, 'text': 'We finished the task in 2 days.',
-                'alternative_text': 'The team finished the task in 2 days.',
-            }]),
+            json.dumps([{'id': 0, 'text': 'We finished the task in 2 days.'}]),
+            json.dumps([{'id': 0, 'text': 'The team finished the task in 2 days.'}]),
         ]
         response = self.client.post('/humanizer', data={
             '_csrf_token': csrf_token(self.client),
@@ -175,9 +152,8 @@ class HumanizerQualityTests(unittest.TestCase):
             'file': (BytesIO(source.getvalue()), 'results.docx'),
         }, content_type='multipart/form-data')
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(mock_ai.call_count, 2)
+        self.assertEqual(mock_ai.call_count, 3)
         sleep.assert_called_once_with(2)
-
 
 if __name__ == '__main__':
     unittest.main()

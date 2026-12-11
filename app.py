@@ -52,7 +52,7 @@ def protect_tools_and_forms():
         if not expected or not supplied or not hmac.compare_digest(expected, supplied):
             abort(400, description='Invalid form token. Refresh the page and try again.')
     if request.blueprint in PROTECTED_BLUEPRINTS and request.method == 'POST':
-        if request.endpoint not in {'humanizer.humanizer_download', 'humanizer.delete_voice'}:
+        if request.endpoint != 'humanizer.humanizer_download':
             if not is_gemini_configured():
                 abort(503, description='AI tools are temporarily unavailable.')
             reservation_id = reserve_tool_use(current_user.id)
@@ -131,6 +131,42 @@ def health():
     if not is_gemini_configured():
         return jsonify({'status': 'unavailable', 'gemini': 'missing_api_key'}), 503
     return jsonify({'status': 'ok', 'gemini': 'configured'}), 200
+
+
+_ERROR_TITLES = {
+    400: 'Something was wrong with that request',
+    413: 'That file is too large',
+    429: 'Please slow down',
+}
+_ERROR_DEFAULTS = {
+    400: 'Refresh the page and try again.',
+    413: 'Upload a file of {limit} MB or smaller.',
+    429: 'You have reached the tool limit for now. Please try again later.',
+}
+
+
+def _wants_json():
+    accept = request.headers.get('Accept', '')
+    return (
+        'application/json' in accept or 'text/event-stream' in accept
+        or request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+    )
+
+
+@app.errorhandler(400)
+@app.errorhandler(413)
+@app.errorhandler(429)
+def client_error(error):
+    code = getattr(error, 'code', 400) or 400
+    default = _ERROR_DEFAULTS[code].format(
+        limit=max(1, app.config['MAX_CONTENT_LENGTH'] // (1024 * 1024))
+    )
+    # Werkzeug fills a generic description; only show ones this app wrote.
+    description = getattr(error, 'description', None)
+    message = description if description and description != type(error).description else default
+    if _wants_json():
+        return jsonify({'error': message}), code
+    return render_template('errors/error.html', title=_ERROR_TITLES[code], message=message), code
 
 
 @app.errorhandler(404)

@@ -24,11 +24,11 @@ def main():
     report = []
     for case in selected:
         try:
-            rewrite = humanize_text(case['source'], case.get('voice_sample'))
+            rewrite = humanize_text(case['source'])
             report.append({
                 'id': case['id'], 'domain': case['domain'], 'source': case['source'],
                 'rewrite': rewrite, 'facts_preserved': _anchors(case['source']) == _anchors(rewrite),
-                'human_review': {'naturalness_1_to_5': None, 'voice_match_1_to_5': None,
+                'human_review': {'naturalness_1_to_5': None,
                                  'meaning_preserved_1_to_5': None, 'notes': ''},
             })
         except Exception as exc:
