@@ -137,3 +137,19 @@ input:focus { border-color: var(--accent); box-shadow: var(--ring); }
 .legal-links { display: flex; justify-content: center; gap: 6px; margin: 20px 0 0; color: var(--text-muted); font-size: 12.5px; }
 .legal-links a { font-weight: 500; text-decoration: none; }
 .legal-links a:hover { text-decoration: underline; }
+
+/* Feature highlights on the welcome panel */
+.feature-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; max-width: 520px; margin: 36px 0 0; padding: 0; list-style: none; }
+.feature-grid li { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border: 1px solid rgb(255 255 255 / .08); border-radius: 12px; background: rgb(255 255 255 / .04); backdrop-filter: blur(4px); }
+.feature-grid strong { display: block; color: #fafafa; font-size: 14px; font-weight: 600; }
+.feature-grid span:not(.feature-icon) { display: block; margin-top: 2px; color: #a1a1aa; font-size: 12.5px; line-height: 1.4; }
+.feature-icon { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 10px; color: #fff; }
+.fi-violet { background: linear-gradient(135deg, #7c3aed, #a855f7); }
+.fi-green { background: linear-gradient(135deg, #047857, #10b981); }
+.fi-orange { background: linear-gradient(135deg, #c2410c, #f97316); }
+.fi-rose { background: linear-gradient(135deg, #be123c, #f43f5e); }
+.welcome-copy .offer-line { display: inline-flex; align-items: center; gap: 8px; margin-top: 24px; padding: 8px 14px; border: 1px solid rgb(165 180 252 / .3); border-radius: 999px; color: #c7d2fe; background: rgb(79 70 229 / .18); font-size: 13px; }
+.form-panel { background: radial-gradient(600px 300px at 100% 0%, rgb(124 58 237 / .08), transparent 70%), radial-gradient(500px 300px at 0% 100%, rgb(14 165 233 / .07), transparent 70%), #fff; }
+.form-inner { padding: 32px; border: 1px solid var(--border); border-radius: 18px; background: rgb(255 255 255 / .92); box-shadow: 0 20px 50px rgb(24 24 27 / .08); }
+@media (max-width: 1100px) { .feature-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) { .form-inner { padding: 22px; border: 0; box-shadow: none; background: transparent; } }

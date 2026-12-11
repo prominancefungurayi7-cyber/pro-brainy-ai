@@ -21,6 +21,13 @@
             <div class="welcome-copy">
                 <h1>Write better,<br>faster.</h1>
                 <p>Humanize, check and create writing in one place.</p>
+                <ul class="feature-grid">
+                    <li><span class="feature-icon fi-violet">{{ icon('sparkles', 18) }}</span><div><strong>AI Humanizer</strong><span>Natural writing that keeps your facts</span></div></li>
+                    <li><span class="feature-icon fi-green">{{ icon('spellcheck', 18) }}</span><div><strong>Grammar Fixer</strong><span>Clean Word files, formatting kept</span></div></li>
+                    <li><span class="feature-icon fi-orange">{{ icon('briefcase', 18) }}</span><div><strong>Resume Builder</strong><span>Designed, editable Word resumes</span></div></li>
+                    <li><span class="feature-icon fi-rose">{{ icon('presentation', 18) }}</span><div><strong>Presentations</strong><span>Up to 30 slides with notes and images</span></div></li>
+                </ul>
+                <p class="offer-line">{{ icon('zap', 15) }}{% if config.FREE_SIGNUP_CREDITS %}{{ '{:,}'.format(config.FREE_SIGNUP_CREDITS) }} free credits to start · {% endif %}packs from $5 · credits never expire</p>
             </div>
         </section>
 

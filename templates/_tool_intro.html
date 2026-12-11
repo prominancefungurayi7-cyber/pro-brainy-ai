@@ -1,17 +1,86 @@
-{# Header for every tool page: what it does, a few tips, and what it costs. #}
+{# Header for every tool page (coloured hero with cost and balance) and a side
+   panel with how the tool works and what is good to know. The page's colour
+   comes from the body's theme class (see base.html). #}
+{% from '_icons.html' import icon %}
+{% set TOOL_ICONS = {
+    'humanizer': 'sparkles', 'detector': 'scan', 'grammar': 'spellcheck', 'essay': 'file-text',
+    'composition': 'pen', 'summarizer': 'summary', 'resume': 'briefcase', 'ppt_download': 'presentation',
+} %}
+{% set TOOL_STEPS = {
+    'humanizer': [
+        ('Add your text', 'Paste it, or upload a TXT, PDF or Word file.'),
+        ('Pick a mode', 'Standard is quick; Deep writes two versions and keeps the better one.'),
+        ('Get natural writing', 'Copy the result or download it. Word files keep their layout.'),
+    ],
+    'detector': [
+        ('Paste or upload', 'Any text, essay or report you want to check.'),
+        ('Review the patterns', 'See the phrases and rhythms that make writing sound machine-made.'),
+        ('Revise with confidence', 'Fix what matters most, or send it to the Humanizer.'),
+    ],
+    'grammar': [
+        ('Add your text', 'Paste it, or upload a TXT, PDF or Word file.'),
+        ('Corrections are checked', 'Names, numbers and your own wording are kept.'),
+        ('Download the fixed copy', 'Word files come back with their formatting intact.'),
+    ],
+    'essay': [
+        ('Give the topic', 'Add the question or title and any points to cover.'),
+        ('Choose length and level', 'From primary school to university.'),
+        ('Get a structured draft', 'Introduction, body and conclusion, ready to edit.'),
+    ],
+    'composition': [
+        ('Give the topic', 'A title, a prompt or a situation to write about.'),
+        ('Choose length and level', 'Matched to the reader and the exam style.'),
+        ('Get your composition', 'A complete piece you can read, edit and learn from.'),
+    ],
+    'summarizer': [
+        ('Paste the text', 'Articles, chapters, reports or notes.'),
+        ('Choose a style', 'Concise, detailed or bullet points.'),
+        ('Get the key points', 'A clear summary that keeps the facts.'),
+    ],
+    'resume': [
+        ('Add your details', 'Short notes are fine; the AI writes them up properly.'),
+        ('Choose a design', 'Four layouts and six colours, previewed on A4.'),
+        ('Download for Word', 'Edit anything, then switch designs for free.'),
+    ],
+    'ppt_download': [
+        ('Describe the topic', 'Add the audience so the language fits.'),
+        ('Choose slides and detail', 'Up to 30 slides, with examples and images if you like.'),
+        ('Download the deck', 'An editable PowerPoint with speaker notes.'),
+    ],
+} %}
 {% macro tool_intro(title, lead, points, tool) %}
-<header class="tool-intro">
-    <h1>{{ title }}</h1>
-    <p class="lead">{{ lead }}</p>
-    {% if points %}
-    <ul class="tool-points">
-        {% for point in points %}<li>{{ point }}</li>{% endfor %}
-    </ul>
-    {% endif %}
-    <p class="credit-glimpse">
-        <span><strong>Cost:</strong> {{ tool_price(tool) }}</span>
-        <span class="credit-glimpse-balance">{% if credit_balance is none %}Unlimited credits{% else %}You have {{ '{:,}'.format(credit_balance) }} credits{% endif %}</span>
-        {% if credit_balance is not none %}<a href="{{ url_for('billing.pricing') }}">Buy credits</a>{% endif %}
-    </p>
+<header class="tool-hero">
+    <span class="tool-hero-icon">{{ icon(TOOL_ICONS.get(tool, 'sparkles'), 28) }}</span>
+    <div class="tool-hero-text">
+        <h1>{{ title }}</h1>
+        <p class="lead">{{ lead }}</p>
+        <p class="credit-glimpse">
+            <span class="chip">{{ icon('coins', 15) }}<strong>Cost:</strong> {{ tool_price(tool) }}</span>
+            <span class="chip credit-glimpse-balance">{{ icon('zap', 15) }}{% if credit_balance is none %}Unlimited credits{% else %}You have {{ '{:,}'.format(credit_balance) }} credits{% endif %}</span>
+            {% if credit_balance is not none %}<a class="chip chip-link" href="{{ url_for('billing.pricing') }}">Buy credits</a>{% endif %}
+        </p>
+    </div>
 </header>
+<aside class="tool-aside" aria-label="About this tool">
+    <section class="aside-card">
+        <h2>How it works</h2>
+        <ol class="steps">
+            {% for step, detail in TOOL_STEPS.get(tool, []) %}
+            <li><span class="step-number" aria-hidden="true">{{ loop.index }}</span><div><strong>{{ step }}</strong><p>{{ detail }}</p></div></li>
+            {% endfor %}
+        </ol>
+    </section>
+    {% if points %}
+    <section class="aside-card">
+        <h2>Good to know</h2>
+        <ul class="tool-points">
+            {% for point in points %}<li>{{ icon('check', 16) }}<span>{{ point }}</span></li>{% endfor %}
+        </ul>
+    </section>
+    {% endif %}
+    <section class="aside-card aside-trust">
+        {{ icon('shield', 18) }}
+        <p>You see the cost before every run. If a run fails, its credits are returned automatically.</p>
+    </section>
+</aside>
 {% endmacro %}

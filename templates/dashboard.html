@@ -60,7 +60,7 @@
     <h2 class="dash-section-title">{{ heading }}</h2>
     <div class="dashboard-grid dash-tools">
         {% for endpoint, label, icon_name, price_key, description in tools %}
-        <a class="card dash-tool" href="{{ url_for(endpoint) }}">
+        <a class="card dash-tool theme-{{ endpoint.split('.')[0] }}" href="{{ url_for(endpoint) }}">
             <span class="card-icon">{{ icon(icon_name, 20) }}</span>
             <span class="dash-tool-body">
                 <h3>{{ label }}</h3>
