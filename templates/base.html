@@ -1,11 +1,19 @@
+{% from '_icons.html' import icon, logo %}
+{% macro nav_item(endpoint, blueprint, label, icon_name) -%}
+{% set active = request.blueprint == blueprint %}
+<a class="nav-link{% if active %} is-active{% endif %}" href="{{ url_for(endpoint) }}" title="{{ label }}"{% if active %} aria-current="page"{% endif %}>
+    <span class="nav-icon">{{ icon(icon_name) }}</span><span class="nav-text">{{ label }}</span>
+</a>
+{%- endmacro %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#f5f6fb">
+    <meta name="theme-color" content="#ffffff">
     <title>{% block title %}Pro Brainy AI{% endblock %}</title>
     <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+    <link rel="preload" href="{{ url_for('static', filename='fonts/InterVariable.woff2') }}" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <script>
         try { if (localStorage.getItem('pro-brainy-sidebar') === 'collapsed') document.documentElement.classList.add('sidebar-collapsed'); } catch (error) {}
@@ -13,48 +21,37 @@
 </head>
 <body>
     <a class="skip-link" href="#main-content">Skip to content</a>
-    <button class="sidebar-toggle" id="sidebar-toggle" type="button" aria-controls="app-sidebar" aria-expanded="true" aria-label="Toggle sidebar" title="Toggle sidebar">
-        <span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span>
-    </button>
     <button class="sidebar-backdrop" id="sidebar-backdrop" type="button" aria-label="Close navigation" tabindex="-1"></button>
 
     <div class="app-shell">
         <aside class="sidebar" id="app-sidebar" aria-label="Main navigation">
             <div class="sidebar-top">
-                <a class="brand" href="{{ url_for('home') }}" aria-label="Pro Brainy AI home" title="Pro Brainy AI home">
-                    <span class="brand-symbol" aria-hidden="true">✦</span>
-                    <span class="brand-copy"><strong>Pro Brainy</strong><small>AI WORKSPACE</small></span>
+                <a class="brand" href="{{ url_for('home') }}" aria-label="Pro Brainy AI home">
+                    {{ logo(30) }}
+                    <span class="brand-name">Pro Brainy <span>AI</span></span>
                 </a>
-                <button class="sidebar-close" id="sidebar-close" type="button" aria-label="Close sidebar">×</button>
+                <button class="sidebar-close icon-button" id="sidebar-close" type="button" aria-label="Close sidebar">{{ icon('x') }}</button>
             </div>
 
             <div class="sidebar-scroll">
                 {% if current_user.is_authenticated %}
-                <div class="nav-section">
-                    <p class="nav-heading">Workspace</p>
-                    <nav class="nav-list" aria-label="Workspace">
-                        <a class="nav-link{% if request.endpoint == 'home' %} is-active{% endif %}" href="{{ url_for('home') }}" aria-label="Home" title="Home"{% if request.endpoint == 'home' %} aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">⌂</span><span class="nav-text">Home</span></a>
-                        {% if current_user.is_authenticated %}
-                        <a class="nav-link{% if request.blueprint == 'dashboard' %} is-active{% endif %}" href="{{ url_for('dashboard.dashboard') }}" aria-label="Dashboard" title="Dashboard"{% if request.blueprint == 'dashboard' %} aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">▦</span><span class="nav-text">Dashboard</span></a>
-                        {% endif %}
-                    </nav>
-                </div>
+                <nav class="nav-list" aria-label="Workspace">
+                    {{ nav_item('dashboard.dashboard', 'dashboard', 'Dashboard', 'dashboard') }}
+                </nav>
 
                 <div class="nav-section">
-                    <p class="nav-heading">Writing tools</p>
+                    <p class="nav-heading">Tools</p>
                     <nav class="nav-list" aria-label="Writing tools">
-                        <a class="nav-link{% if request.blueprint == 'humanizer' %} is-active{% endif %}" href="{{ url_for('humanizer.humanizer') }}" aria-label="AI Humanizer" title="AI Humanizer"{% if request.blueprint == 'humanizer' %} aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">✧</span><span class="nav-text">AI Humanizer</span></a>
-                        <a class="nav-link{% if request.blueprint == 'detector' %} is-active{% endif %}" href="{{ url_for('detector.detector') }}" aria-label="Writing Style Review" title="Writing Style Review"{% if request.blueprint == 'detector' %} aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">◎</span><span class="nav-text">Writing Style Review</span></a>
-                        <a class="nav-link{% if request.blueprint == 'grammar' %} is-active{% endif %}" href="{{ url_for('grammar.grammar') }}" aria-label="Grammar Fixer" title="Grammar Fixer"{% if request.blueprint == 'grammar' %} aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">Aa</span><span class="nav-text">Grammar Fixer</span></a>
-                        <a class="nav-link{% if request.blueprint == 'essay' %} is-active{% endif %}" href="{{ url_for('essay.essay_generator') }}" aria-label="Essay Generator" title="Essay Generator"{% if request.blueprint == 'essay' %} aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">≡</span><span class="nav-text">Essay Generator</span></a>
-                        <a class="nav-link{% if request.blueprint == 'composition' %} is-active{% endif %}" href="{{ url_for('composition.composition_writer') }}" aria-label="Composition Writer" title="Composition Writer"{% if request.blueprint == 'composition' %} aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">✎</span><span class="nav-text">Composition Writer</span></a>
-                        <a class="nav-link{% if request.blueprint == 'summarizer' %} is-active{% endif %}" href="{{ url_for('summarizer.summarizer') }}" aria-label="Summarizer" title="Summarizer"{% if request.blueprint == 'summarizer' %} aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">☷</span><span class="nav-text">Summarizer</span></a>
-                        <a class="nav-link{% if request.blueprint == 'resume' %} is-active{% endif %}" href="{{ url_for('resume.resume_generator') }}" aria-label="Resume Builder" title="Resume Builder"{% if request.blueprint == 'resume' %} aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">▤</span><span class="nav-text">Resume Builder</span></a>
-                        <a class="nav-link{% if request.blueprint == 'ppt' %} is-active{% endif %}" href="{{ url_for('ppt.ppt_generator') }}" aria-label="Presentations" title="Presentations"{% if request.blueprint == 'ppt' %} aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">▣</span><span class="nav-text">Presentations</span></a>
+                        {{ nav_item('humanizer.humanizer', 'humanizer', 'AI Humanizer', 'sparkles') }}
+                        {{ nav_item('detector.detector', 'detector', 'Writing Style Review', 'scan') }}
+                        {{ nav_item('grammar.grammar', 'grammar', 'Grammar Fixer', 'spellcheck') }}
+                        {{ nav_item('essay.essay_generator', 'essay', 'Essay Generator', 'file-text') }}
+                        {{ nav_item('composition.composition_writer', 'composition', 'Composition Writer', 'pen') }}
+                        {{ nav_item('summarizer.summarizer', 'summarizer', 'Summarizer', 'summary') }}
+                        {{ nav_item('resume.resume_generator', 'resume', 'Resume Builder', 'briefcase') }}
+                        {{ nav_item('ppt.ppt_generator', 'ppt', 'Presentations', 'presentation') }}
                     </nav>
                 </div>
-                {% else %}
-                <p class="sidebar-guest">Sign in to open your writing workspace.</p>
                 {% endif %}
             </div>
 
@@ -62,28 +59,29 @@
                 {% if current_user.is_authenticated %}
                 <div class="account-card" title="Signed in as {{ current_user.username }}">
                     <span class="avatar" aria-hidden="true">{{ current_user.username[:1]|upper }}</span>
-                    <span class="account-copy"><strong>{{ current_user.username }}</strong><small>{{ current_user.subscription|capitalize }} account</small></span>
+                    <span class="account-copy"><strong>{{ current_user.username }}</strong><small>{{ current_user.subscription|capitalize }} plan</small></span>
+                    <form class="logout-form" method="POST" action="{{ url_for('auth.logout') }}">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                        <button class="icon-button logout-button" type="submit" title="Log out" aria-label="Log out">{{ icon('log-out') }}</button>
+                    </form>
                 </div>
-                <form class="logout-form" method="POST" action="{{ url_for('auth.logout') }}">
-                    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-                    <button class="nav-link logout-button" type="submit" title="Log out" aria-label="Log out"><span class="nav-icon" aria-hidden="true">↪</span><span class="nav-text">Log out</span></button>
-                </form>
                 {% else %}
                 <nav class="nav-list" aria-label="Account">
-                    <a class="nav-link{% if request.endpoint == 'auth.login' %} is-active{% endif %}" href="{{ url_for('auth.login') }}" aria-label="Log in" title="Log in"{% if request.endpoint == 'auth.login' %} aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">→</span><span class="nav-text">Log in</span></a>
-                    <a class="nav-link signup-link{% if request.endpoint == 'auth.register' %} is-active{% endif %}" href="{{ url_for('auth.register') }}" aria-label="Create account" title="Create account"{% if request.endpoint == 'auth.register' %} aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">＋</span><span class="nav-text">Create account</span></a>
+                    <a class="nav-link{% if request.endpoint == 'auth.login' %} is-active{% endif %}" href="{{ url_for('auth.login') }}" title="Log in"><span class="nav-icon">{{ icon('log-in') }}</span><span class="nav-text">Log in</span></a>
+                    <a class="nav-link{% if request.endpoint == 'auth.register' %} is-active{% endif %}" href="{{ url_for('auth.register') }}" title="Create account"><span class="nav-icon">{{ icon('user-plus') }}</span><span class="nav-text">Create account</span></a>
                 </nav>
                 {% endif %}
-                <p class="sidebar-credit">Write with clarity. Create with confidence.</p>
             </div>
         </aside>
 
         <div class="app-main">
             <header class="topbar">
-                <div class="topbar-start">
-                    <div class="topbar-title"><span class="topbar-kicker">PRO BRAINY AI</span><strong>{% block topbar_title %}Your writing workspace{% endblock %}</strong></div>
-                </div>
-                <span class="topbar-status"><span aria-hidden="true"></span>{% if current_user.is_authenticated %}Signed in{% else %}Account access{% endif %}</span>
+                <button class="sidebar-toggle icon-button" id="sidebar-toggle" type="button" aria-controls="app-sidebar" aria-expanded="true" aria-label="Toggle sidebar" title="Toggle sidebar">{{ icon('panel') }}</button>
+                <nav class="breadcrumb" aria-label="Breadcrumb">
+                    <span class="breadcrumb-root">Pro Brainy</span>
+                    <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                    <strong class="topbar-title">{% block topbar_title %}Workspace{% endblock %}</strong>
+                </nav>
             </header>
 
             <main id="main-content" class="page-content">

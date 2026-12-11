@@ -6,26 +6,28 @@
 
 <div class="tool-container">
     <h1>Composition Writer</h1>
-    <p class="lead">Generate a school-style composition matched to the requested education level.</p>
+
     <form method="POST">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
         <div class="form-group">
             <label for="topic">Composition topic</label>
             <input id="topic" name="topic" type="text" placeholder="Describe a memorable event or topic" value="{{ request.form.get('topic', '') }}" required>
         </div>
-        <div class="form-group">
-            <label for="word_count">Word count</label>
-            <input id="word_count" name="word_count" type="number" value="{{ request.form.get('word_count') or '300' }}" min="100" max="2000">
-        </div>
-        <div class="form-group">
-            <label for="education_level">Education level</label>
-            <select id="education_level" name="education_level">
-                {% set selected_level = request.form.get('education_level', 'Primary school') %}
-                <option value="Primary school"{% if selected_level == 'Primary school' %} selected{% endif %}>Primary school</option>
-                <option value="O level"{% if selected_level == 'O level' %} selected{% endif %}>O level</option>
-                <option value="A level"{% if selected_level == 'A level' %} selected{% endif %}>A level</option>
-                <option value="Tertiary education"{% if selected_level == 'Tertiary education' %} selected{% endif %}>Tertiary education</option>
-            </select>
+        <div class="form-row">
+            <div class="form-group">
+                <label for="word_count">Word count</label>
+                <input id="word_count" name="word_count" type="number" value="{{ request.form.get('word_count') or '300' }}" min="100" max="2000">
+            </div>
+            <div class="form-group">
+                <label for="education_level">Education level</label>
+                <select id="education_level" name="education_level">
+                    {% set selected_level = request.form.get('education_level', 'Primary school') %}
+                    <option value="Primary school"{% if selected_level == 'Primary school' %} selected{% endif %}>Primary school</option>
+                    <option value="O level"{% if selected_level == 'O level' %} selected{% endif %}>O level</option>
+                    <option value="A level"{% if selected_level == 'A level' %} selected{% endif %}>A level</option>
+                    <option value="Tertiary education"{% if selected_level == 'Tertiary education' %} selected{% endif %}>Tertiary education</option>
+                </select>
+            </div>
         </div>
         <button type="submit">Write Composition</button>
     </form>

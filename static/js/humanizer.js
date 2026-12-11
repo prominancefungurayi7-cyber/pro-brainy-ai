@@ -46,6 +46,10 @@
                 return;
             }
             if (response.status === 413) throw new Error('This Word file is too large to upload.');
+            if (!response.ok && response.headers.get('Content-Type')?.includes('application/json')) {
+                const payload = await response.json().catch(() => ({}));
+                throw new Error(payload.error || 'The document request failed. Please try again.');
+            }
             if (!response.ok || !response.headers.get('Content-Type')?.includes('text/event-stream') || !response.body) {
                 throw new Error('The document request failed. Please try again.');
             }
@@ -62,7 +66,7 @@
                     const detail = update.total
                         ? `${update.processed} of ${update.total} body paragraphs rewritten.` +
                           (update.preserved
-                              ? ` ${update.preserved} complex paragraphs are preserved unchanged.`
+                              ? ` ${update.preserved} paragraphs are kept unchanged (complex formatting or facts that could not be safely rewritten).`
                               : '')
                         : 'Reading your Word document.';
                     showProgress(update.percent, detail);
@@ -109,7 +113,7 @@
                     setTimeout(() => URL.revokeObjectURL(url), 60000);
                     completed = true;
                     showProgress(100, 'Complete. Your Word file is downloading.' +
-                        (preservedCount ? ` ${preservedCount} complex paragraphs stayed unchanged.` : ''));
+                        (preservedCount ? ` ${preservedCount} paragraphs stayed unchanged.` : ''));
                 }
             };
             while (true) {

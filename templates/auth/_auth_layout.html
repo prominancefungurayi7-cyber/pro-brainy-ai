@@ -1,0 +1,51 @@
+{% from '_icons.html' import icon, logo %}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#09090b">
+    <title>{% block title %}Pro Brainy AI{% endblock %}</title>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+    <link rel="preload" href="{{ url_for('static', filename='fonts/InterVariable.woff2') }}" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/login.css') }}">
+</head>
+<body>
+    <a class="skip-link" href="#auth-main">Skip to form</a>
+    <div class="login-shell">
+        <section class="welcome-panel" aria-label="Pro Brainy AI">
+            <a class="brand" href="{{ url_for('auth.login') }}" aria-label="Pro Brainy AI">
+                {{ logo(32) }}
+                <span class="brand-name">Pro Brainy <span>AI</span></span>
+            </a>
+            <div class="welcome-copy">
+                <h1>Write better,<br>faster.</h1>
+                <p>Humanize, check and create writing in one place.</p>
+            </div>
+        </section>
+
+        <main class="form-panel" id="auth-main">
+            <div class="form-inner">
+                <a class="brand brand-compact" href="{{ url_for('auth.login') }}" aria-label="Pro Brainy AI">{{ logo(32) }}</a>
+                {% block heading %}{% endblock %}
+
+                {% with messages = get_flashed_messages(with_categories=true) %}
+                    {% if messages %}
+                    <div class="flash-messages">
+                        {% for category, message in messages %}
+                        <p class="flash {{ category }}" role="{{ 'alert' if category in ('danger', 'error') else 'status' }}">{{ message }}</p>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                {% endwith %}
+
+                {% block form %}{% endblock %}
+
+                {% if config.TEMPORARY_ACCOUNT_STORAGE %}
+                <p class="temporary-account-note">This preview uses temporary account storage. Accounts may reset.</p>
+                {% endif %}
+            </div>
+        </main>
+    </div>
+</body>
+</html>

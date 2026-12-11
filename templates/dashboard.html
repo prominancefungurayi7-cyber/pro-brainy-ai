@@ -1,31 +1,36 @@
 {% extends 'base.html' %}
+{% from '_icons.html' import icon %}
 
 {% block title %}Dashboard | Pro Brainy AI{% endblock %}
 {% block topbar_title %}Dashboard{% endblock %}
 
 {% block content %}
+{% set tools = [
+    ('humanizer.humanizer', 'AI Humanizer', 'sparkles'),
+    ('detector.detector', 'Writing Style Review', 'scan'),
+    ('grammar.grammar', 'Grammar Fixer', 'spellcheck'),
+    ('essay.essay_generator', 'Essay Generator', 'file-text'),
+    ('composition.composition_writer', 'Composition Writer', 'pen'),
+    ('summarizer.summarizer', 'Summarizer', 'summary'),
+    ('resume.resume_generator', 'Resume Builder', 'briefcase'),
+    ('ppt.ppt_generator', 'Presentations', 'presentation'),
+] %}
 <section class="dashboard">
     <div class="dashboard-head">
-        <div>
-            <p class="eyebrow">YOUR WORKSPACE</p>
-            <h1>Welcome back, {{ user.username }}.</h1>
-            <p class="lead">Pick up where your ideas begin. All eight writing tools are ready from this page or the sidebar.</p>
-        </div>
-        <a class="btn" href="{{ url_for('humanizer.humanizer') }}">Open Humanizer <span aria-hidden="true">↗</span></a>
-    </div>
-    <div class="section-header">
-        <div><p class="eyebrow">QUICK ACCESS</p><h2>Your writing tools</h2></div>
+        <h1>Welcome back, {{ user.username }}</h1>
+        <p>Choose a tool to get started.</p>
     </div>
     <div class="dashboard-grid">
-        <a class="card" href="{{ url_for('humanizer.humanizer') }}"><span class="card-icon" aria-hidden="true">✧</span><h3>AI Humanizer</h3><p>Humanize text or edit a Word document.</p><span class="card-arrow">Open tool →</span></a>
-        <a class="card" href="{{ url_for('detector.detector') }}"><span class="card-icon" aria-hidden="true">◎</span><h3>Writing Style Review</h3><p>Review formulaic patterns without an unreliable authorship score.</p><span class="card-arrow">Open tool →</span></a>
-        <a class="card" href="{{ url_for('grammar.grammar') }}"><span class="card-icon" aria-hidden="true">Aa</span><h3>Grammar Fixer</h3><p>Polish grammar, punctuation, and clarity.</p><span class="card-arrow">Open tool →</span></a>
-        <a class="card" href="{{ url_for('essay.essay_generator') }}"><span class="card-icon" aria-hidden="true">≡</span><h3>Essay Generator</h3><p>Create a structured essay from your topic.</p><span class="card-arrow">Open tool →</span></a>
-        <a class="card" href="{{ url_for('composition.composition_writer') }}"><span class="card-icon" aria-hidden="true">✎</span><h3>Composition Writer</h3><p>Draft an engaging composition.</p><span class="card-arrow">Open tool →</span></a>
-        <a class="card" href="{{ url_for('summarizer.summarizer') }}"><span class="card-icon" aria-hidden="true">☷</span><h3>Summarizer</h3><p>Find the main ideas in long text.</p><span class="card-arrow">Open tool →</span></a>
-        <a class="card" href="{{ url_for('resume.resume_generator') }}"><span class="card-icon" aria-hidden="true">▤</span><h3>Resume Builder</h3><p>Present your skills and experience.</p><span class="card-arrow">Open tool →</span></a>
-        <a class="card" href="{{ url_for('ppt.ppt_generator') }}"><span class="card-icon" aria-hidden="true">▣</span><h3>Presentations</h3><p>Plan slides and key talking points.</p><span class="card-arrow">Open tool →</span></a>
+        {% for endpoint, label, icon_name in tools %}
+        <a class="card" href="{{ url_for(endpoint) }}">
+            <span class="card-icon">{{ icon(icon_name, 20) }}</span>
+            <h3>{{ label }}</h3>
+            <span class="card-arrow">{{ icon('arrow-right', 16) }}</span>
+        </a>
+        {% endfor %}
     </div>
-    <div class="dashboard-callout"><strong>A quick note about your workspace</strong><p>On the current free hosting plan, saved accounts and data can reset when the service restarts. Keep a copy of important work you download.</p></div>
+    {% if config.TEMPORARY_ACCOUNT_STORAGE %}
+    <div class="dashboard-callout"><p>Preview accounts may reset. Save important downloads.</p></div>
+    {% endif %}
 </section>
 {% endblock %}

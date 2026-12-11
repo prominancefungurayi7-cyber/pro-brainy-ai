@@ -6,56 +6,29 @@
 
 <div class="tool-container">
     <h1>AI Humanizer</h1>
-    <p class="lead">Give your writing a more natural voice. Paste text or upload .txt and .pdf files. Upload a .docx to download an edited Word document with headings, images, and document order preserved.</p>
-    <p>Images stay in place. Text inside an image, or in a paragraph with an image, hyperlink, mixed formatting, or manual line break, stays unchanged to protect the document layout. Image-only documents need OCR. Word jobs support up to 120 editable paragraphs and 40,000 characters. Pasted text, .txt, and .pdf inputs support up to 20,000 characters.</p>
-    <p>Review the rewrite for accuracy and your own voice. AI detection scores cannot verify authorship or guarantee a particular result.</p>
-    <section aria-labelledby="saved-voice-title">
-        <h2 id="saved-voice-title">Your saved writing voice</h2>
-        {% if voice_profile %}
-        <p>{{ voice_profile }}</p>
-        <form method="POST" action="{{ url_for('humanizer.delete_voice') }}">
-            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-            <button type="submit">Remove saved voice</button>
-        </form>
-        {% else %}
-        <p>No voice profile saved yet.</p>
-        {% endif %}
-        <form method="POST" action="{{ url_for('humanizer.save_voice') }}">
-            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-            <div class="form-group">
-                <label for="writing_samples">Examples written by you</label>
-                <textarea id="writing_samples" name="writing_samples" rows="5" minlength="100" maxlength="4500" placeholder="Paste two or three paragraphs from your own writing."></textarea>
-                <small>The examples are sent to Gemini. We save the resulting short style guide, not the examples. You can remove it anytime. Saved profiles can reset on the current free host until a persistent database is connected.</small>
-            </div>
-            <button type="submit">Save my writing voice</button>
-        </form>
-    </section>
+    <p class="lead">Rewrite pasted text or upload a document.</p>
     <form id="humanizer-form" method="POST" enctype="multipart/form-data">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
         <div class="form-group">
             <label for="text">Text to humanize</label>
-            <textarea id="text" name="text" rows="12" placeholder="Paste AI-generated text here..."></textarea>
+            <textarea id="text" name="text" rows="12" maxlength="20000" placeholder="Paste text here...">{{ request.form.get('text', '') if error else '' }}</textarea>
         </div>
         <div class="form-group">
-            <label for="voice_sample">Your writing voice (optional)</label>
-            <textarea id="voice_sample" name="voice_sample" rows="4" maxlength="1500" placeholder="Paste a short paragraph you wrote yourself."></textarea>
-            <small>Use a sample on a different topic to guide the rhythm and tone.</small>
-        </div>
-        <div class="form-group">
-            <label for="file">Upload file</label>
+            <label for="file">Or upload a file (TXT, PDF, Word)</label>
             <input id="file" type="file" name="file" accept=".txt,.pdf,.docx">
         </div>
         <div class="form-group">
-            <label for="quality">Rewrite mode</label>
+            <label for="quality">Mode</label>
             <select id="quality" name="quality">
-                <option value="balanced">Balanced: faster</option>
-                <option value="thorough">Thorough: compare two rewrites, slower</option>
+                <option value="balanced">Standard</option>
+                <option value="thorough"{% if request.form.get('quality') == 'thorough' %} selected{% endif %}>Deep (slower)</option>
             </select>
         </div>
         <button id="humanizer-submit" type="submit">Humanize Text</button>
     </form>
 
     {% if error %}<div class="output-box is-error" role="alert">{{ error }}</div>{% endif %}
+    {% if notice %}<div class="output-box" role="status">{{ notice }}</div>{% endif %}
 
     <div id="humanizer-progress" class="humanizer-progress" role="status" aria-live="polite" hidden>
         <div class="humanizer-progress-heading"><strong>Humanizing your document</strong><span id="humanizer-percent">0%</span></div>
@@ -65,14 +38,14 @@
 
     {% if output %}
     <div class="output-box">
-        <h2>Humanized Output</h2>
+        <h2>Result</h2>
         <pre>{{ output }}</pre>
 
         <form method="POST" action="{{ url_for('humanizer.humanizer_download') }}">
             <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <textarea name="download_content" hidden>{{ output }}</textarea>
             <input type="hidden" name="download_filename" value="humanized.txt">
-            <button type="submit">Download Humanized File</button>
+            <button type="submit">Download as .txt</button>
         </form>
     </div>
     {% endif %}
