@@ -205,8 +205,9 @@ input::placeholder, textarea::placeholder { color: var(--text-faint); }
 input:hover, select:hover, textarea:hover { border-color: #c4c4cc; }
 input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: var(--ring); }
 textarea { min-height: 180px; resize: vertical; line-height: 1.6; }
-textarea[hidden], input[hidden] { display: none; }
-input[type="checkbox"] { display: inline-block; width: 16px; height: 16px; min-height: 0; margin: 0 8px 0 0; padding: 0; vertical-align: -3px; accent-color: var(--accent); box-shadow: none; }
+[hidden] { display: none !important; }
+input[type="checkbox"], input[type="radio"] { display: inline-block; flex: none; width: 16px; height: 16px; min-height: 0; margin: 0 8px 0 0; padding: 0; vertical-align: -3px; accent-color: var(--accent); box-shadow: none; }
+input[type="radio"] { margin: 0 8px 0 0; }
 label:has(input[type="checkbox"]) { display: inline-flex; align-items: center; font-weight: 500; cursor: pointer; }
 input[type="number"] { max-width: 180px; }
 select {
@@ -423,9 +424,6 @@ a.btn { text-decoration: none; }
 .credit-receipt { margin: 0 0 16px; padding: 10px 12px; border: 1px solid var(--success-border); border-radius: var(--radius-md, 8px); background: var(--success-soft); color: var(--success); font-size: 14px; }
 .credit-checkout { display: grid; gap: 16px; margin-bottom: 24px; }
 .credit-checkout > fieldset { margin: 0; padding: 0; border: 0; }
-.pack-option { cursor: pointer; position: relative; }
-.pack-option input[type=radio] { position: absolute; top: 18px; right: 18px; accent-color: var(--accent); }
-.pack-option:has(input:checked) { border-color: var(--accent); box-shadow: var(--ring); }
 .pack-name { font-weight: 600; font-size: 16px; }
 .pack-credits { font-weight: 600; }
 .price-table { width: 100%; border-collapse: collapse; font-size: 14px; }
@@ -577,3 +575,16 @@ a.btn { text-decoration: none; }
     .dash-activity li { flex-direction: column; gap: 2px; }
     .dash-activity-meta { white-space: normal; }
 }
+
+/* Pricing: selected pack and payment notices */
+.pack-option { position: relative; cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease; }
+.pack-option input[type="radio"] { position: absolute; top: 16px; right: 16px; accent-color: var(--accent); }
+.pack-option:hover { border-color: var(--border-strong); }
+.pack-option:has(input:checked) { border-color: var(--accent); box-shadow: var(--ring); background: linear-gradient(180deg, var(--accent-soft), var(--surface) 60%); }
+.pack-option:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.checkout-form fieldset label { align-items: flex-start; line-height: 1.45; }
+.checkout-form fieldset label input { margin-top: 3px; }
+.payments-off { border-color: var(--warning-border); background: var(--warning-soft); }
+.payments-off h2 { color: var(--warning); }
+.payments-off p { margin: 0 0 8px; padding: 0 20px; }
+.payments-owner-note { color: var(--text-body); font-size: 14px; }

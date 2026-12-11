@@ -67,6 +67,15 @@ def public_base_url():
     return current_app.config.get('PUBLIC_BASE_URL') or (os.getenv('RENDER_EXTERNAL_URL') or '').rstrip('/') or None
 
 
+def missing_billing_settings():
+    """Names of the settings still needed before checkout can open."""
+    config = current_app.config
+    missing = [name for name in ('PAYNOW_INTEGRATION_ID', 'PAYNOW_INTEGRATION_KEY') if not config.get(name)]
+    if not public_base_url():
+        missing.append('PUBLIC_BASE_URL')
+    return missing
+
+
 def billing_enabled():
     config = current_app.config
     return bool(config.get('PAYNOW_INTEGRATION_ID') and config.get('PAYNOW_INTEGRATION_KEY')

@@ -8,7 +8,8 @@ from flask_login import current_user, login_required
 from models.payment import Payment
 from services import credits as credit_service
 from services.billing_service import (
-    BillingError, billing_enabled, credit_packs, refresh_payment, start_payment,
+    BillingError, billing_enabled, credit_packs, missing_billing_settings, refresh_payment,
+    start_payment,
 )
 
 billing_bp = Blueprint('billing', __name__)
@@ -53,6 +54,7 @@ def pricing():
         balance=credit_service.balance_of(current_user), price_list=credit_service.price_list(),
         transactions=credit_service.recent_transactions(current_user.id),
         activity_label=activity_label,
+        missing_settings=missing_billing_settings() if current_user.unlimited else [],
     )
 
 

@@ -1,6 +1,8 @@
 {% extends 'base.html' %}
-{% block title %}Credits | Pro Brainy AI{% endblock %}
-{% block topbar_title %}Credits{% endblock %}
+{% block title %}Credits | Pro Brainy AI<script defer src="{{ url_for('static', filename='js/checkout.js') }}"></script>
+{% endblock %}
+{% block topbar_title %}Credits<script defer src="{{ url_for('static', filename='js/checkout.js') }}"></script>
+{% endblock %}
 
 {% block content %}
 <div class="tool-container pricing">
@@ -10,13 +12,21 @@
         {% else %}You have <strong>{{ '{:,}'.format(balance) }}</strong> credits. 1 credit humanizes 1 word in Standard mode.{% endif %}
     </p>
 
-    {% with messages = get_flashed_messages(with_categories=true) %}
-        {% for category, message in messages %}<p class="flash {{ category }}" role="alert">{{ message }}</p>{% endfor %}
-    {% endwith %}
 
-    {% if balance is not none %}
-    <form method="POST" action="{{ url_for('billing.checkout') }}" class="credit-checkout">
+    {% if not enabled %}
+    <div class="output-box payments-off no-copy" role="status">
+        <h2>Buying credits opens soon</h2>
+        <p>Online payments are not available yet.{% if config.SUPPORT_EMAIL %} To buy credits now, email <a href="mailto:{{ config.SUPPORT_EMAIL }}">{{ config.SUPPORT_EMAIL }}</a>.{% endif %}</p>
+        {% if missing_settings %}
+        <p class="payments-owner-note"><strong>Owner:</strong> checkout opens when these settings are added to the web service on Render: {{ missing_settings|join(', ') }}. Paynow gives you the integration ID and key under Receive Payments, then New Integration.</p>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    {% if enabled or balance is not none %}
+    <form method="POST" action="{{ url_for('billing.checkout') }}" class="credit-checkout" data-checkout>
         <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        {% if balance is none %}<p class="muted">Your account is unlimited; packs are shown so you can test a payment.</p>{% endif %}
         <fieldset class="plan-grid">
             <legend class="visually-hidden">Choose a credit pack</legend>
             {% for pack in packs.values() %}
@@ -33,24 +43,23 @@
         <div class="checkout-form">
             <fieldset>
                 <legend>Pay with</legend>
-                <label><input type="radio" name="method" value="ecocash" checked> EcoCash</label>
-                <label><input type="radio" name="method" value="onemoney"> OneMoney</label>
-                <label><input type="radio" name="method" value="web"> Card or other (Paynow page)</label>
+                <label><input type="radio" name="method" value="web" checked> <span><strong>Paynow page</strong>: you go to Paynow to pay by card, EcoCash, OneMoney, ZimSwitch or InnBucks</span></label>
+                <label><input type="radio" name="method" value="ecocash"> <span><strong>EcoCash prompt</strong>: approve the payment on your phone, no page change</span></label>
+                <label><input type="radio" name="method" value="onemoney"> <span><strong>OneMoney prompt</strong>: approve the payment on your phone, no page change</span></label>
             </fieldset>
-            <div class="form-group">
-                <label for="phone">Mobile number (EcoCash or OneMoney)</label>
+            <div class="form-group" data-phone-field hidden>
+                <label for="phone">Mobile number</label>
                 <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="0771234567" maxlength="16">
+                <small class="field-hint">You will get a prompt on this phone. Enter your PIN there to pay.</small>
             </div>
-            <button type="submit">Buy credits</button>
+            <button type="submit" data-checkout-submit>Continue to payment</button>
             <p class="muted">One-off payment processed by Paynow. Credits never expire and are added as soon as Paynow confirms the payment.</p>
         </div>
-        {% else %}
-        <p class="muted">Online payments are not available yet.</p>
         {% endif %}
     </form>
     {% endif %}
 
-    <section class="output-box">
+    <section class="output-box no-copy">
         <h2>What each tool costs</h2>
         <table class="price-table">
             <tbody>
@@ -63,7 +72,7 @@
     </section>
 
     {% if transactions %}
-    <section class="output-box">
+    <section class="output-box no-copy">
         <h2>Recent activity</h2>
         <table class="price-table">
             <thead><tr><th scope="col">Date</th><th scope="col">Activity</th><th scope="col">Credits</th><th scope="col">Balance</th></tr></thead>
@@ -81,4 +90,5 @@
     </section>
     {% endif %}
 </div>
+<script defer src="{{ url_for('static', filename='js/checkout.js') }}"></script>
 {% endblock %}

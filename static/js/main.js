@@ -40,7 +40,7 @@
     document.querySelectorAll('form[data-auto-submit]').forEach((form) => form.submit());
 
     // Copy button on every result.
-    document.querySelectorAll('.output-box > h2').forEach((heading) => {
+    document.querySelectorAll('.output-box:not(.no-copy) > h2').forEach((heading) => {
         const body = heading.parentElement.querySelector(':scope > pre, :scope > p');
         if (!body || !navigator.clipboard) return;
         const button = document.createElement('button');

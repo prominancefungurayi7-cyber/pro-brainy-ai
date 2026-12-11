@@ -7,7 +7,7 @@
 <div class="tool-container">
     <h1>{{ job.filename }}</h1>
     {% if job.state == 'done' %}
-    <div class="output-box" role="status">
+    <div class="output-box no-copy" role="status">
         <h2>Your {{ 'presentation' if job.kind == 'ppt' else 'document' }} is ready</h2>
         {% if job.summary %}<p>{{ job.summary }}</p>{% endif %}
         {% if job.paragraphs %}<p>{{ 'Corrected' if job.tool == 'grammar' else 'Rewrote' }} {{ job.rewritten }} of {{ job.paragraphs }} paragraphs.</p>{% endif %}

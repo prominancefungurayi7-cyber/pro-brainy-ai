@@ -163,9 +163,26 @@ class BillingFlowTests(unittest.TestCase):
         app.config['PAYNOW_INTEGRATION_KEY'] = None
         page = self.client.get('/pricing')
         self.assertIn(b'Online payments are not available yet', page.data)
+        self.assertNotIn(b'Continue to payment', page.data)
+        self.assertNotIn(b'PAYNOW_INTEGRATION_KEY', page.data)  # only the owner sees settings
         self.assertEqual(self.checkout().status_code, 302)
         with app.app_context():
             self.assertEqual(Payment.query.count(), 0)
+
+    def test_owner_is_told_which_payment_settings_are_missing(self):
+        app.config['PAYNOW_INTEGRATION_KEY'] = None
+        with app.app_context():
+            user = User.query.one()
+            user.unlimited = True
+            db.session.commit()
+        page = self.client.get('/pricing').get_data(as_text=True)
+        self.assertIn('PAYNOW_INTEGRATION_KEY', page)
+        self.assertNotIn('PAYNOW_INTEGRATION_ID,', page)
+
+    def test_paynow_page_is_the_default_payment_method(self):
+        page = self.client.get('/pricing').get_data(as_text=True)
+        self.assertIn('value="web" checked', page)
+        self.assertIn('Continue to payment', page)
 
     def test_mobile_payment_waits_then_adds_the_pack_credits(self):
         response = self.checkout()
