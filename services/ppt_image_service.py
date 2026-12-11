@@ -22,13 +22,21 @@ API_MAX_BYTES = 256_000
 IMAGE_MAX_BYTES = 3_000_000
 IMAGE_MAX_PIXELS = 8_000_000
 REQUEST_TIMEOUT_SECONDS = 5
-SEARCH_RESULTS = 8
+SEARCH_RESULTS = 12
+PICTURE_FILTER = 'filetype:bitmap|drawing'
 MAX_IMAGE_DOWNLOADS = 2
 USER_AGENT = (
     'ProBrainyAI-PresentationBot/1.0 '
     '(https://pro-brainy-ai-toolkit-vgvz.onrender.com/)'
 )
 
+# Pictures and diagrams only: scanned books, papers and documents are not
+# illustrations even when their titles match the topic.
+PICTURE_MIMES = {'image/png', 'image/jpeg', 'image/svg+xml', 'image/gif', 'image/webp'}
+_DOCUMENT_TITLE_RE = re.compile(
+    r'\b(?:title page|cover|book|thesis|dissertation|journal|paper|report|document|pdf|scan|'
+    r'page \d+|p\. ?\d+|vol\.? ?\d+|volume|proceedings|catalogue|catalog|manuscript|'
+    r'newspaper|magazine|letter|certificate|patent)\b', re.IGNORECASE)
 _LICENSE_RE = re.compile(r'^CC BY(?:-SA)? [234]\.0$', re.IGNORECASE)
 _STOP_WORDS = {'and', 'the', 'for', 'with', 'from', 'into', 'diagram', 'chart',
                'process', 'illustration', 'overview', 'visual', 'showing'}
@@ -42,6 +50,7 @@ class DiagramImage:
     license: str
     license_url: str
     source_url: str
+    description: str = ''
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -57,7 +66,8 @@ def _plain_text(value, limit=180):
     if not isinstance(value, str):
         return ''
     without_tags = re.sub(r'<[^>]*>', ' ', value)
-    return ' '.join(html.unescape(without_tags).split())[:limit]
+    text = re.sub(r'[\x00-\x1f\x7f\ud800-\udfff\ufffe\uffff]', ' ', html.unescape(without_tags))
+    return ' '.join(text.split())[:limit]
 
 
 def _metadata_value(metadata, key):
@@ -172,12 +182,43 @@ def find_diagram(query):
     cleaned_query = ' '.join(query.split())[:100]
     if not cleaned_query or not _relevant(cleaned_query, cleaned_query):
         return None
-    search_query = cleaned_query if 'diagram' in cleaned_query.casefold() else cleaned_query + ' diagram'
-    try:
-        pages = _query_pages(search_query)
-    except (HTTPError, URLError, OSError, TimeoutError, ValueError, json.JSONDecodeError):
-        return None
+    # Commons full-text search is dominated by scanned PDFs, so only pictures
+    # and drawings are searched. Words such as "diagram" must also appear in the
+    # file page, which hides good photos, so a search without them follows.
+    core = ' '.join(word for word in cleaned_query.split() if word.casefold() not in _STOP_WORDS)
+    searches = [cleaned_query]
+    if core and core.casefold() != cleaned_query.casefold():
+        searches.append(core)
+    else:
+        searches.append(cleaned_query + ' diagram')
+    for search_query in searches:
+        search_query += ' ' + PICTURE_FILTER
+        try:
+            pages = _query_pages(search_query)
+        except (HTTPError, URLError, OSError, TimeoutError, ValueError, json.JSONDecodeError):
+            return None
+        image = _first_usable(cleaned_query, pages)
+        if image is not None:
+            return image
+    return None
 
+
+_LANGUAGE_CODES = r'(?:vi|fr|de|es|pt|ru|zh|ar|ja|ko|it|nl|pl|ca|id|tr|uk|fa|he|hu|cs|sv)'
+
+
+def _foreign_labels(title):
+    """Commons marks translated diagrams with a language code: "Cell-fr.png", "Cell es.svg"."""
+    lowered = title.casefold()
+    stem = lowered.rsplit('.', 1)[0]
+    return bool(re.search(r'[-_]' + _LANGUAGE_CODES + r'(?:[._-]|$)', lowered)
+                or re.search(r'[ (]' + _LANGUAGE_CODES + r'\)?$', stem))
+
+
+def is_document_scan(title, mime):
+    return mime not in PICTURE_MIMES or bool(_DOCUMENT_TITLE_RE.search(title)) or len(title.split()) > 14
+
+
+def _first_usable(cleaned_query, pages):
     downloads = 0
     for page in pages:
         if not isinstance(page, dict) or not isinstance(page.get('title'), str) or not page['title'].startswith('File:'):
@@ -185,13 +226,14 @@ def find_diagram(query):
         title = page['title'][5:]
         if not _relevant(cleaned_query, title):
             continue
-        if re.search(r'[-_](?:vi|fr|de|es|pt|ru|zh|ar|ja|ko)(?:[._-]|$)',
-                     title.casefold()):
+        if _foreign_labels(title):
             continue
         infos = page.get('imageinfo') or []
         if not isinstance(infos, list) or not infos or not isinstance(infos[0], dict):
             continue
         info = infos[0]
+        if is_document_scan(title.rsplit('.', 1)[0].replace('_', ' '), info.get('mime')):
+            continue
         metadata = info.get('extmetadata') or {}
         license_details = _license_details(metadata)
         if not license_details:
@@ -227,5 +269,6 @@ def find_diagram(query):
             license=license_name,
             license_url=license_url,
             source_url=source_url,
+            description=_metadata_value(metadata, 'ImageDescription')[:300],
         )
     return None

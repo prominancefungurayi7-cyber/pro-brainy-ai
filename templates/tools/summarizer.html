@@ -2,10 +2,14 @@
 {% block title %}Summarizer | Pro Brainy AI{% endblock %}
 {% block topbar_title %}Summarizer{% endblock %}
 
+{% from '_tool_intro.html' import tool_intro with context %}
 {% block content %}
 
 <div class="tool-container">
-    <h1>Summarizer</h1>
+    {{ tool_intro('Summarizer', 'Condenses long text into a clear summary in the style you choose.', [
+        'Good for articles, reports, notes and chapters.',
+        'Facts and figures come only from your text; nothing new is added.',
+    ], 'summarizer') }}
 
     <form method="POST" data-credit-tool="summarizer">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">

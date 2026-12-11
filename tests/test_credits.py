@@ -12,6 +12,7 @@ from commands import ensure_owner
 from models.credit import CreditTransaction
 from models.user import User, db
 from services import credits, document_jobs
+from services.resume_service import clean_resume
 from services.humanizer_service import DocumentHumanizationError, HumanizedText
 from tests.helpers import csrf_token, register_client, run_docx_job
 
@@ -33,6 +34,8 @@ def echo(prompt, **_kwargs):
     items = json.loads(prompt.split('\n')[-1])
     return json.dumps([{'id': item['id'], 'text': item['text'].replace('report', 'paper')} for item in items])
 
+
+SAMPLE_RESUME = clean_resume({'full_name': 'A', 'headline': 'B'})
 
 class QuoteTests(unittest.TestCase):
     def test_words_are_runs_of_non_space_characters(self):
@@ -175,11 +178,11 @@ class CreditFlowTests(unittest.TestCase):
         self.assertEqual(self.balance(), 925)
 
     @patch('routes.essay_routes.generate_essay', return_value='Essay.')
-    @patch('routes.resume_routes.build_resume', return_value='Resume.')
+    @patch('routes.resume_routes.compose_resume', return_value=SAMPLE_RESUME)
     def test_writers_charge_for_requested_words_and_resume_is_flat(self, _resume, _essay):
         self.post('/essay', topic='Rain', word_count='150')
         self.assertEqual(self.balance(), 850)
-        self.post('/resume', name='A', title='B', experience='C', skills='D')
+        self.post('/resume', full_name='A', target_title='B', experience='C')
         self.assertEqual(self.balance(), 50)
         page = self.post('/essay', topic='Rain', word_count='100')
         self.assertEqual(page.status_code, 402)

@@ -70,8 +70,8 @@ class AiFailureTests(unittest.TestCase):
             ('/essay', 'routes.essay_routes.generate_essay', {'topic': 'Rainfall'}),
             ('/composition', 'routes.composition_routes.generate_composition', {'topic': 'A trip'}),
             ('/summarizer', 'routes.summarizer_routes.summarize_text', {'text': 'A long article.'}),
-            ('/resume', 'routes.resume_routes.build_resume', {
-                'name': 'Example Person', 'title': 'Teacher', 'experience': 'Two years', 'skills': 'Planning',
+            ('/resume', 'routes.resume_routes.compose_resume', {
+                'full_name': 'Example Person', 'target_title': 'Teacher', 'experience': 'Two years teaching',
             }),
             ('/ppt', 'routes.ppt_routes.generate_presentation', {'topic': 'Water cycle'}),
             ('/detector', 'routes.detector_routes.detect_ai', {'text': 'A sample paragraph.'}),

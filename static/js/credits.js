@@ -48,7 +48,7 @@
                 return { credits: rates.flat[tool], detail: 'Fixed price' };
             }
             if (rates.slides && tool in rates.slides) {
-                const slides = clamp(form.querySelector('[name="slides"]')?.value, 3, 12, 5);
+                const slides = clamp(form.querySelector('[name="slides"]')?.value, 3, 30, 5);
                 return { credits: rates.slides[tool] * slides, detail: `${slides} slides` };
             }
             if (tool === 'essay' || tool === 'composition') {

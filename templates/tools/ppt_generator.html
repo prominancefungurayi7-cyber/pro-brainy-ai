@@ -2,10 +2,15 @@
 {% block title %}Presentations | Pro Brainy AI{% endblock %}
 {% block topbar_title %}Presentations{% endblock %}
 
+{% from '_tool_intro.html' import tool_intro with context %}
 {% block content %}
 
 <div class="tool-container">
-    <h1>Presentation Generator</h1>
+    {{ tool_intro('Presentation Generator', 'Builds a complete PowerPoint deck with speaker notes, ready to edit and present.', [
+        'Choose 3 to 30 slides. More detail adds explanations and worked examples.',
+        'Optionally add openly licensed images, each with a caption that explains it and full credit to its creator.',
+        'Large decks are built in the background; keep this page open and the file downloads when ready.',
+    ], 'ppt_download') }}
 
     <form id="ppt-download-form" method="POST" action="{{ url_for('ppt.ppt_download') }}" data-credit-tool="ppt_download">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
@@ -20,24 +25,30 @@
         <div class="form-row">
             <div class="form-group">
                 <label for="slides">Number of slides</label>
-                <input id="slides" name="slides" type="number" value="{{ request.form.get('slides') or '5' }}" min="3" max="12" required>
+                <input id="slides" name="slides" type="number" value="{{ request.form.get('slides') or '5' }}" min="3" max="{{ max_slides or 30 }}" required>
+                <small class="field-hint">3 to {{ max_slides or 30 }}, including the title slide.</small>
             </div>
             <div class="form-group">
                 <label for="detail_level">Detail level</label>
                 <select id="detail_level" name="detail_level">
-                    <option value="fully_explanatory"{% if request.form.get('detail_level') == 'fully_explanatory' %} selected{% endif %}>Fully explanatory</option>
-                    <option value="medium"{% if request.form.get('detail_level', 'medium') == 'medium' %} selected{% endif %}>Medium</option>
-                    <option value="straightforward"{% if request.form.get('detail_level') == 'straightforward' %} selected{% endif %}>Straightforward</option>
+                    <option value="straightforward"{% if request.form.get('detail_level') == 'straightforward' %} selected{% endif %}>Straightforward: key points</option>
+                    <option value="medium"{% if request.form.get('detail_level', 'medium') == 'medium' %} selected{% endif %}>Medium: explanations and some examples</option>
+                    <option value="fully_explanatory"{% if request.form.get('detail_level') == 'fully_explanatory' %} selected{% endif %}>Fully explanatory: teaching notes and an example per slide</option>
                 </select>
             </div>
         </div>
         <div class="form-group">
-            <label><input type="checkbox" name="include_diagrams"{% if request.method != 'POST' or request.form.get('include_diagrams') == 'on' %} checked{% endif %}> Find relevant diagrams</label>
+            <label><input type="checkbox" name="include_diagrams"{% if request.method != 'POST' or request.form.get('include_diagrams') == 'on' %} checked{% endif %}> Include images</label>
+            <small class="field-hint">Openly licensed pictures and diagrams from Wikimedia Commons, each with a caption explaining what it shows and a credit to its creator. Slides without a good match get a designed key-idea panel instead.</small>
         </div>
         <p class="cost-estimate" data-cost-estimate aria-live="polite" hidden></p>
         <button type="submit">Create and download PowerPoint</button>
     </form>
-    <p id="ppt-download-status" role="status" aria-live="polite" hidden></p>
+    <div id="ppt-progress" class="humanizer-progress" role="status" aria-live="polite" hidden>
+        <div class="humanizer-progress-heading"><strong>Building your presentation</strong><span id="ppt-percent">0%</span></div>
+        <progress id="ppt-progress-bar" max="100" value="0" aria-label="Presentation progress"></progress>
+        <p id="ppt-download-status"></p>
+    </div>
     <p id="ppt-download-error" class="flash danger" role="alert" hidden></p>
 
     {% if error %}

@@ -2,43 +2,192 @@
 {% block title %}Resume Builder | Pro Brainy AI{% endblock %}
 {% block topbar_title %}Resume Builder{% endblock %}
 
+{% from '_tool_intro.html' import tool_intro with context %}
+{% macro field(name, label, placeholder='', rows=0, hint='', required=False, type='text') %}
+<div class="form-group">
+    <label for="{{ name }}">{{ label }}{% if not required %} <span class="optional">(optional)</span>{% endif %}</label>
+    {% if rows %}
+    <textarea id="{{ name }}" name="{{ name }}" rows="{{ rows }}" placeholder="{{ placeholder }}" {% if required %}required{% endif %}>{{ request.form.get(name, '') }}</textarea>
+    {% else %}
+    <input id="{{ name }}" name="{{ name }}" type="{{ type }}" placeholder="{{ placeholder }}" value="{{ request.form.get(name, '') }}" {% if required %}required{% endif %}>
+    {% endif %}
+    {% if hint %}<small class="field-hint">{{ hint }}</small>{% endif %}
+</div>
+{% endmacro %}
+
 {% block content %}
-
-<div class="tool-container">
-    <h1>Resume Generator</h1>
-
-    <form method="POST" data-credit-tool="resume">
-        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-        <div class="form-group">
-            <label for="name">Full name</label>
-            <input id="name" name="name" type="text" placeholder="Your name" value="{{ request.form.get('name', '') }}" required>
-        </div>
-        <div class="form-group">
-            <label for="title">Job title</label>
-            <input id="title" name="title" type="text" placeholder="Target role" value="{{ request.form.get('title', '') }}" required>
-        </div>
-        <div class="form-group">
-            <label for="experience">Experience summary</label>
-            <textarea id="experience" name="experience" rows="6" placeholder="List your experience..." required>{{ request.form.get('experience', '') }}</textarea>
-        </div>
-        <div class="form-group">
-            <label for="skills">Skills</label>
-            <textarea id="skills" name="skills" rows="4" placeholder="List your key skills..." required>{{ request.form.get('skills', '') }}</textarea>
-        </div>
-        <p class="cost-estimate" data-cost-estimate aria-live="polite" hidden></p>
-        <button type="submit">Build Resume</button>
-    </form>
+<div class="tool-container resume-tool">
+    {{ tool_intro('Resume Builder', 'Turns your details into a professionally designed resume that opens and edits in Microsoft Word.', [
+        'Choose one of four designs and an accent colour. You can switch design after building and download again at no charge.',
+        'AI organises your notes, writes your profile and turns duties into clear achievement points. It never invents jobs, dates, qualifications or results, and it lists anything it added so you can check it.',
+        'Each resume is written from your own details in its own voice, so no two people get the same one.',
+    ], 'resume') }}
 
     {% if error %}
     <p class="flash danger" role="alert">{{ error }}</p>
     {% endif %}
 
-    {% if output %}
-    <div class="output-box">
-        <h2>Resume Draft</h2>
-        <p>{{ output }}</p>
-    </div>
-    {% endif %}
-</div>
+    {% if resume %}
+    <section class="resume-result" data-resume-result>
+        <div class="resume-toolbar">
+            <form method="POST" action="{{ url_for('resume.resume_download') }}" class="resume-download">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="resume" value="{{ resume_json }}">
+                <label>Design
+                    <select name="style" data-resume-style>
+                        {% for key, text in styles.items() %}
+                        <option value="{{ key }}" {% if key == selected_style %}selected{% endif %}>{{ key|capitalize }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label>Colour
+                    <select name="accent" data-resume-accent>
+                        {% for key, hex in accents.items() %}
+                        <option value="{{ key }}" data-hex="#{{ hex }}" {% if key == selected_accent %}selected{% endif %}>{{ key|capitalize }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <button type="submit">Download Word file (.docx)</button>
+            </form>
+        </div>
 
+        {% if resume.ai_additions %}
+        <div class="output-box resume-additions" role="status">
+            <strong>Please check what the AI added or inferred:</strong>
+            <ul>{% for item in resume.ai_additions %}<li>{{ item }}</li>{% endfor %}</ul>
+            <span>Delete anything that is not true in Word before you send the resume.</span>
+        </div>
+        {% endif %}
+
+        {% set contacts = [resume.email, resume.phone, resume.location] + resume.links %}
+        {% macro block(name) %}
+            {% set titles = {'summary': 'Profile', 'experience': 'Experience', 'education': 'Education', 'projects': 'Projects', 'achievements': 'Achievements', 'certifications': 'Certifications', 'skills': 'Skills', 'languages': 'Languages', 'references': 'References'} %}
+            {% if name == 'summary' and resume.summary %}
+            <h3>{{ titles[name] }}</h3><p>{{ resume.summary }}</p>
+            {% elif name == 'experience' and resume.experience %}
+            <h3>{{ titles[name] }}</h3>
+            {% for job in resume.experience %}
+            <div class="rp-entry">
+                <div class="rp-line"><strong>{{ job.role or job.organisation }}</strong><span>{{ [job.start, job.end]|select|join(' – ') }}</span></div>
+                {% if job.role %}<em>{{ [job.organisation, job.location]|select|join(', ') }}</em>{% endif %}
+                <ul>{% for b in job.bullets %}<li>{{ b }}</li>{% endfor %}</ul>
+            </div>
+            {% endfor %}
+            {% elif name == 'education' and resume.education %}
+            <h3>{{ titles[name] }}</h3>
+            {% for s in resume.education %}
+            <div class="rp-entry">
+                <div class="rp-line"><strong>{{ s.qualification or s.institution }}</strong><span>{{ [s.start, s.end]|select|join(' – ') }}</span></div>
+                {% if s.qualification %}<em>{{ [s.institution, s.location]|select|join(', ') }}</em>{% endif %}
+                {% if s.details %}<p>{{ s.details }}</p>{% endif %}
+            </div>
+            {% endfor %}
+            {% elif name == 'projects' and resume.projects %}
+            <h3>{{ titles[name] }}</h3>
+            {% for p in resume.projects %}<p><strong>{{ p.name }}</strong>{% if p.description %} – {{ p.description }}{% endif %}</p>{% endfor %}
+            {% elif name in ('achievements', 'certifications') and resume[name] %}
+            <h3>{{ titles[name] }}</h3><ul>{% for item in resume[name] %}<li>{{ item }}</li>{% endfor %}</ul>
+            {% elif name == 'references' and resume.references %}
+            <h3>{{ titles[name] }}</h3>{% for item in resume.references %}<p>{{ item }}</p>{% endfor %}
+            {% elif name == 'skills' and resume.skills %}
+            <h3>{{ titles[name] }}</h3>
+            {% for group in resume.skills %}<p class="rp-skill">{% if group.group %}<strong>{{ group.group }}:</strong> {% endif %}<span>{{ group['items']|join(', ') }}</span></p>{% endfor %}
+            {% elif name == 'languages' and resume.languages %}
+            <h3>{{ titles[name] }}</h3><p>{{ resume.languages|join(', ') }}</p>
+            {% endif %}
+        {% endmacro %}
+
+        <div class="resume-paper-wrap">
+            <article class="resume-paper rp-{{ selected_style }}" data-resume-paper style="--rp-accent: #{{ accents[selected_accent] }}; --rp-heading: '{{ resume.fonts[0] if resume.fonts else 'Georgia' }}'; --rp-body: '{{ resume.fonts[1] if resume.fonts|length > 1 else 'Calibri' }}';">
+                <header class="rp-header">
+                    <h2>{{ resume.full_name }}</h2>
+                    <p class="rp-headline">{{ resume.headline }}</p>
+                    <p class="rp-contacts">{{ contacts|select|join('  ·  ') }}</p>
+                </header>
+                <div class="rp-body">
+                    <aside class="rp-side">
+                        <div class="rp-side-contacts"><h3>Contact</h3>{% for item in contacts|select %}<p>{{ item }}</p>{% endfor %}</div>
+                        {% for name in ('skills', 'languages', 'certifications') %}{{ block(name) }}{% endfor %}
+                    </aside>
+                    <div class="rp-main">
+                        {% for name in resume.section_order %}<div class="rp-section rp-section-{{ name }}">{{ block(name) }}</div>{% endfor %}
+                    </div>
+                </div>
+            </article>
+        </div>
+        <p class="field-hint">This preview shows the layout. The Word file is fully editable: change any text, reorder sections or add a photo in Word.</p>
+    </section>
+    {% endif %}
+
+    <form method="POST" data-credit-tool="resume" class="resume-form">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+
+        <fieldset class="resume-fieldset">
+            <legend>Design</legend>
+            <div class="style-picker">
+                {% for key, text in styles.items() %}
+                <label class="style-option">
+                    <input type="radio" name="style" value="{{ key }}" {% if key == selected_style %}checked{% endif %}>
+                    <span class="style-thumb style-thumb-{{ key }}" aria-hidden="true"><i></i><i></i><i></i></span>
+                    <span>{{ text }}</span>
+                </label>
+                {% endfor %}
+            </div>
+            <div class="accent-picker" role="radiogroup" aria-label="Accent colour">
+                {% for key, hex in accents.items() %}
+                <label class="accent-option" title="{{ key|capitalize }}">
+                    <input type="radio" name="accent" value="{{ key }}" {% if key == selected_accent %}checked{% endif %}>
+                    <span style="background:#{{ hex }}"></span>{{ key|capitalize }}
+                </label>
+                {% endfor %}
+            </div>
+        </fieldset>
+
+        <fieldset class="resume-fieldset">
+            <legend>About you</legend>
+            <div class="form-row">
+                {{ field('full_name', 'Full name', 'e.g. Tendai Moyo', required=True) }}
+                {{ field('target_title', 'Job you are applying for', 'e.g. Junior Accountant', required=True) }}
+            </div>
+            <div class="form-row">
+                {{ field('email', 'Email', 'name@example.com', type='email') }}
+                {{ field('phone', 'Phone', '+263 77 000 0000') }}
+                {{ field('location', 'City, country', 'Harare, Zimbabwe') }}
+            </div>
+            {{ field('links', 'Links', 'LinkedIn, portfolio or GitHub, separated by commas', hint='Up to three.') }}
+            {{ field('summary', 'Anything about yourself', 'Your strengths, goals and what you are known for. The AI writes your profile from this and the rest of the form.', rows=3) }}
+        </fieldset>
+
+        <fieldset class="resume-fieldset">
+            <legend>Experience and education</legend>
+            {{ field('experience', 'Work experience', 'For each job: title, employer, place, dates, then what you did (short notes are fine).
+Example:
+Accounts Clerk, Moyo Hardware, Bulawayo, Jan 2022 - Present
+- captured invoices in Sage, did bank recs every month
+- trained 2 new clerks', rows=8, hint='Include internships, attachments, volunteer work and part-time jobs. Short notes are fine; the AI writes them up properly.') }}
+            {{ field('education', 'Education', 'Qualification, institution, dates, and grades or key subjects if you want them shown.
+Example:
+BCom Accounting, Midlands State University, 2018 - 2021, Upper Second', rows=5) }}
+            <p class="field-hint">Fill in work experience, education or both.</p>
+        </fieldset>
+
+        <fieldset class="resume-fieldset">
+            <legend>Skills and extras</legend>
+            {{ field('skills', 'Skills', 'Tools, software, technical and people skills, e.g. Excel, Sage Pastel, payroll, customer service', rows=3) }}
+            <div class="form-row">
+                {{ field('certifications', 'Certifications and courses', 'e.g. ACCA F1-F3 (2023)', rows=3) }}
+                {{ field('projects', 'Projects', 'Name and what you did', rows=3) }}
+            </div>
+            <div class="form-row">
+                {{ field('achievements', 'Achievements and awards', 'e.g. Best Student in Auditing, 2020', rows=3) }}
+                {{ field('languages', 'Languages', 'e.g. English (fluent), Shona (native)', rows=3) }}
+            </div>
+            {{ field('references', 'References', 'Name, title, organisation, phone or email. Leave empty to leave references out.', rows=3) }}
+        </fieldset>
+
+        <p class="cost-estimate" data-cost-estimate aria-live="polite" hidden></p>
+        <button type="submit">{{ 'Build a new resume' if resume else 'Build my resume' }}</button>
+    </form>
+</div>
+<script defer src="{{ url_for('static', filename='js/resume.js') }}"></script>
 {% endblock %}

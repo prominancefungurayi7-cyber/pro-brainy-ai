@@ -2,10 +2,14 @@
 {% block title %}Composition Writer | Pro Brainy AI{% endblock %}
 {% block topbar_title %}Composition Writer{% endblock %}
 
+{% from '_tool_intro.html' import tool_intro with context %}
 {% block content %}
 
 <div class="tool-container">
-    <h1>Composition Writer</h1>
+    {{ tool_intro('Composition Writer', 'Writes a composition or story at the level you choose, from primary school upwards.', [
+        'Describe the event, title or theme in your own words.',
+        'Use it to see how a piece can be structured, then write your own.',
+    ], 'composition') }}
 
     <form method="POST" data-credit-tool="composition">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">

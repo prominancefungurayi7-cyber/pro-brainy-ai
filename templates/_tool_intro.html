@@ -1,0 +1,17 @@
+{# Header for every tool page: what it does, a few tips, and what it costs. #}
+{% macro tool_intro(title, lead, points, tool) %}
+<header class="tool-intro">
+    <h1>{{ title }}</h1>
+    <p class="lead">{{ lead }}</p>
+    {% if points %}
+    <ul class="tool-points">
+        {% for point in points %}<li>{{ point }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+    <p class="credit-glimpse">
+        <span><strong>Cost:</strong> {{ tool_price(tool) }}</span>
+        <span class="credit-glimpse-balance">{% if credit_balance is none %}Unlimited credits{% else %}You have {{ '{:,}'.format(credit_balance) }} credits{% endif %}</span>
+        {% if credit_balance is not none %}<a href="{{ url_for('billing.pricing') }}">Buy credits</a>{% endif %}
+    </p>
+</header>
+{% endmacro %}

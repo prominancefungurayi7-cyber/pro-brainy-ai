@@ -33,6 +33,7 @@ class CommonsDiagramTests(unittest.TestCase):
             'query': {'pages': [{
                 'index': 0, 'title': 'File:Water cycle diagram.png',
                 'imageinfo': [{
+                    'mime': 'image/png',
                     'thumburl': 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/water.png?utm_source=commons.wikimedia.org',
                     'descriptionurl': 'https://commons.wikimedia.org/wiki/File:Water_cycle_diagram.png',
                     'extmetadata': {
@@ -57,6 +58,14 @@ class CommonsDiagramTests(unittest.TestCase):
             'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/water.png',
         )
 
+    def test_scanned_documents_are_not_illustrations(self):
+        from services.ppt_image_service import is_document_scan
+        self.assertTrue(is_document_scan('The Solar System by Percival Lowell', 'application/pdf'))
+        self.assertTrue(is_document_scan('Integrated power systems title page', 'image/jpeg'))
+        self.assertTrue(is_document_scan('Solar energy book cover', 'image/png'))
+        self.assertFalse(is_document_scan('Solar panels on a house roof', 'image/jpeg'))
+        self.assertFalse(is_document_scan('Photovoltaic cell diagram', 'image/svg+xml'))
+
     @patch('services.ppt_image_service._fetch_bounded')
     def test_unlicensed_results_never_download(self, fetch):
         metadata = {
@@ -73,7 +82,26 @@ class CommonsDiagramTests(unittest.TestCase):
         }
         fetch.return_value = json.dumps(metadata).encode(), 'application/json'
         self.assertIsNone(find_diagram('water cycle'))
-        self.assertEqual(fetch.call_count, 1)
+        # Two searches ('water cycle', then 'water cycle diagram'), no image downloads.
+        self.assertEqual(fetch.call_count, 2)
+        self.assertTrue(all('api.php' in call.args[0] for call in fetch.call_args_list))
+        # Only pictures and drawings are searched, never scanned PDFs.
+        self.assertTrue(all('filetype%3Abitmap%7Cdrawing' in call.args[0] for call in fetch.call_args_list))
+
+    @patch('services.ppt_image_service._fetch_bounded')
+    def test_search_drops_words_like_diagram_on_the_second_try(self, fetch):
+        fetch.return_value = json.dumps({'query': {'pages': []}}).encode(), 'application/json'
+        self.assertIsNone(find_diagram('charge controller diagram'))
+        urls = [call.args[0] for call in fetch.call_args_list]
+        self.assertIn('charge+controller+diagram+filetype', urls[0])
+        self.assertIn('charge+controller+filetype', urls[1])
+
+    def test_translated_diagrams_are_skipped(self):
+        from services.ppt_image_service import _foreign_labels
+        for title in ('Photovoltaic cell es.png', 'Water cycle-fr.svg', 'Cell (de).png'):
+            self.assertTrue(_foreign_labels(title), title)
+        for title in ('Rooftop Solar Panels 3KW.jpg', 'Electrical fuse box 1.jpg', 'Water cycle.png'):
+            self.assertFalse(_foreign_labels(title), title)
 
 
 if __name__ == '__main__':

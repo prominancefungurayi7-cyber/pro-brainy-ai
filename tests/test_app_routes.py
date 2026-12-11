@@ -145,9 +145,6 @@ class ServiceIntegrationTests(unittest.TestCase):
             ('/essay', 'services.essay_service.generate_response', {'topic': 'Rainfall', 'word_count': '300'}),
             ('/composition', 'services.composition_service.generate_response', {'topic': 'A school event', 'word_count': '300'}),
             ('/summarizer', 'services.summarizer_service.generate_response', {'text': 'A long article.', 'style': 'concise'}),
-            ('/resume', 'services.resume_service.generate_response', {
-                'name': 'Example Person', 'title': 'Teacher', 'experience': 'Two years teaching', 'skills': 'Planning',
-            }),
             ('/ppt', 'services.ppt_service.generate_response', {'topic': 'Water cycle', 'audience': 'Students', 'slides': '5'}),
         )
         for path, service, fields in cases:

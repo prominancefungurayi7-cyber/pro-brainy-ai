@@ -2,10 +2,15 @@
 {% block title %}Essay Generator | Pro Brainy AI{% endblock %}
 {% block topbar_title %}Essay Generator{% endblock %}
 
+{% from '_tool_intro.html' import tool_intro with context %}
 {% block content %}
 
 <div class="tool-container">
-    <h1>Essay Generator</h1>
+    {{ tool_intro('Essay Generator', 'Drafts a structured essay on your topic at the length and education level you choose.', [
+        'The level sets vocabulary, depth and structure.',
+        'Treat it as a first draft: check the facts and add your own sources and ideas.',
+        'You pay for the number of words you ask for.',
+    ], 'essay') }}
 
     <form method="POST" data-credit-tool="essay">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">

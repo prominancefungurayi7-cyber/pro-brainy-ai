@@ -21,6 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 from flask import current_app, has_app_context
 
 from config import Config
+from services.gemini_service import GeminiGenerationError
 from services.humanizer_service import DocumentHumanizationError, humanize_docx_progress
 from services.redis_client import get_redis
 
@@ -184,10 +185,14 @@ def _queue_length():
     return _pending
 
 
-def submit_document_job(*, user_id, tool, content, download_name, mode, thorough=False,
-                        reservation_id=None, credit_charge_id=None):
-    """Queue a Word document. Returns the job id or raises JobRejected."""
-    if not content.startswith(b'PK'):
+def submit_document_job(*, user_id, tool, content, download_name, mode=None, thorough=False,
+                        reservation_id=None, credit_charge_id=None, kind='docx'):
+    """Queue a background job. Returns the job id or raises JobRejected.
+
+    kind 'docx': content is the uploaded Word file. kind 'ppt': content is the
+    JSON of the presentation request.
+    """
+    if kind == 'docx' and not content.startswith(b'PK'):
         raise JobRejected('Please upload a valid .docx file.')
     config = current_app.config
     store = _store()
@@ -201,7 +206,8 @@ def submit_document_job(*, user_id, tool, content, download_name, mode, thorough
 
     job_id = uuid.uuid4().hex
     record = {
-        'id': job_id, 'user_id': user_id, 'tool': tool, 'mode': mode,
+        'id': job_id, 'user_id': user_id, 'tool': tool, 'mode': mode, 'kind': kind,
+        'message': None, 'summary': None,
         'thorough': bool(thorough), 'filename': download_name, 'state': 'queued',
         'percent': 0, 'processed': 0, 'total': 0, 'rewritten': None, 'paragraphs': None,
         'error': None, 'reservation_id': reservation_id, 'credit_charge_id': credit_charge_id,
@@ -313,6 +319,34 @@ def _refund(record):
     return False
 
 
+def _run_presentation(job_id, record, content, store, save):
+    from services.ppt_service import build_presentation_progress
+
+    params = json.loads(content.decode('utf-8'))
+    updates = build_presentation_progress(
+        params['topic'], params['audience'], params['slides'], params['detail_level'],
+        include_images=params['include_images'],
+        report=lambda percent, message: save(percent=percent, message=message),
+    )
+    for update in updates:
+        if update['type'] == 'progress':
+            save(percent=update['percent'], message=update.get('message'))
+        elif update['type'] == 'result':
+            store.put_blob(job_id, 'result', update['file'].getvalue())
+            parts = [f"{update['slides']} slides"]
+            if update['examples']:
+                parts.append(f"{update['examples']} worked examples")
+            if params['include_images']:
+                parts.append(f"{update['images']} images with captions" if update['images']
+                             else 'no suitable openly licensed images were found')
+            save(state='done', percent=100, message=None,
+                 summary='Your presentation is ready: ' + ', '.join(parts) + '.')
+            log.info('Presentation job %s done (%s slides, %s images)',
+                     job_id, update['slides'], update['images'])
+    if record['state'] != 'done':
+        raise RuntimeError('presentation generator ended without a result')
+
+
 def _run(job_id):
     store = _store()
     record = store.get(job_id)
@@ -335,6 +369,9 @@ def _run(job_id):
             fail('The upload expired before it could be processed. Please try again.')
             return
         save(state='running', percent=1)
+        if record.get('kind') == 'ppt':
+            _run_presentation(job_id, record, content, store, save)
+            return
         for update in humanize_docx_progress(content, record['thorough'], record['mode']):
             if update['type'] == 'progress':
                 save(percent=update['percent'], processed=update.get('processed', 0),
@@ -347,7 +384,7 @@ def _run(job_id):
                          job_id, update.get('rewritten'), update.get('paragraphs'))
         if record['state'] != 'done':
             fail('The document could not be completed. Please try again.')
-    except DocumentHumanizationError as exc:
+    except (DocumentHumanizationError, GeminiGenerationError) as exc:
         fail(str(exc))
     except Exception:
         log.exception('Document job %s failed', job_id)

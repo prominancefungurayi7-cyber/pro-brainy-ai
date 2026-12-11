@@ -176,8 +176,19 @@ def _model_config(model_name, config):
     return options or None
 
 
-def _generate_with_model(model_name, prompt, config=None):
-    options = {'model': model_name, 'contents': prompt}
+def _contents(prompt, images):
+    """The prompt alone, or the prompt followed by labelled image parts."""
+    if not images:
+        return prompt
+    contents = [prompt]
+    for label, data, mime_type in images:
+        contents.append(label)
+        contents.append(types.Part.from_bytes(data=data, mime_type=mime_type))
+    return contents
+
+
+def _generate_with_model(model_name, prompt, config=None, images=None):
+    options = {'model': model_name, 'contents': _contents(prompt, images)}
     if config is not None:
         options['config'] = config
     executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
@@ -197,7 +208,8 @@ def _generate_with_model(model_name, prompt, config=None):
         executor.shutdown(wait=False, cancel_futures=True)
 
 
-def generate_response(prompt, *, config=None, raise_on_error=False):
+def generate_response(prompt, *, config=None, raise_on_error=False, images=None):
+    """Generate text. ``images`` is an optional list of (label, bytes, mime type)."""
     if not _client:
         return _failure('AI service unavailable. Please try again later.', raise_on_error)
 
@@ -213,6 +225,7 @@ def generate_response(prompt, *, config=None, raise_on_error=False):
         try:
             response = _generate_with_model(
                 candidate_model, prompt, config=_model_config(candidate_model, config),
+                images=images,
             )
             if _was_cut_off(response):
                 # A truncated answer looks complete to callers; try another model.

@@ -9,6 +9,7 @@ from services.document_jobs import JobRejected, get_job, get_result, submit_docu
 
 jobs_bp = Blueprint('jobs', __name__)
 DOCX_MIMETYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+PPTX_MIMETYPE = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
 
 
 def _wants_json():
@@ -18,7 +19,7 @@ def _wants_json():
 def _public(record):
     data = {key: record.get(key) for key in (
         'state', 'percent', 'processed', 'total', 'rewritten', 'paragraphs', 'error', 'filename', 'tool',
-        'credits', 'refunded',
+        'credits', 'refunded', 'kind', 'message', 'summary',
     )}
     data['id'] = record['id']
     data['status_url'] = url_for('jobs.job_status', job_id=record['id'])
@@ -95,5 +96,6 @@ def job_download(job_id):
     record, data = get_result(job_id, current_user.id)
     if record is None or data is None:
         abort(404)
+    mimetype = PPTX_MIMETYPE if record['filename'].endswith('.pptx') else DOCX_MIMETYPE
     return send_file(BytesIO(data), as_attachment=True, download_name=record['filename'],
-                     mimetype=DOCX_MIMETYPE)
+                     mimetype=mimetype)

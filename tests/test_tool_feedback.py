@@ -28,8 +28,8 @@ class ToolFeedbackTests(unittest.TestCase):
             ('/essay', 'routes.essay_routes.generate_essay', {'topic': 'Rainfall'}),
             ('/composition', 'routes.composition_routes.generate_composition', {'topic': 'A trip'}),
             ('/summarizer', 'routes.summarizer_routes.summarize_text', {'text': 'An article.'}),
-            ('/resume', 'routes.resume_routes.build_resume', {
-                'name': 'Example Person', 'title': 'Teacher', 'experience': 'Two years', 'skills': 'Planning',
+            ('/resume', 'routes.resume_routes.compose_resume', {
+                'full_name': 'Example Person', 'target_title': 'Teacher', 'experience': 'Two years teaching',
             }),
             ('/ppt', 'routes.ppt_routes.generate_presentation', {'topic': 'Water cycle'}),
             ('/detector', 'routes.detector_routes.detect_ai', {'text': 'A sample paragraph.'}),
@@ -54,7 +54,7 @@ class ToolFeedbackTests(unittest.TestCase):
             ('/essay', {'topic': '  '}, 'Please enter an essay topic.'),
             ('/composition', {'topic': '  '}, 'Please enter a composition topic.'),
             ('/summarizer', {'text': '  '}, 'Please paste text to summarize.'),
-            ('/resume', {'name': 'Example Person'}, 'Please complete every resume field.'),
+            ('/resume', {'full_name': 'Example Person'}, 'Enter your full name and the job title'),
             ('/ppt', {'topic': '  '}, 'Please enter a presentation topic.'),
             ('/detector', {'text': '  '}, 'Please paste text or upload a .txt, .pdf, or .docx file to analyze.'),
         )
@@ -63,7 +63,7 @@ class ToolFeedbackTests(unittest.TestCase):
                 response = self.client.post(
                     path, data={'_csrf_token': csrf_token(self.client), **fields}
                 )
-                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.status_code, 422 if path == '/resume' else 200)
                 self.assertIn(b'<p class="flash danger" role="alert">', response.data)
                 self.assertIn(message.encode(), response.data)
                 self.assertNotIn(b'<div class="output-box">', response.data)

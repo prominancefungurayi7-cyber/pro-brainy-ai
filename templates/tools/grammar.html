@@ -2,11 +2,15 @@
 {% block title %}Grammar Fixer | Pro Brainy AI{% endblock %}
 {% block topbar_title %}Grammar Fixer{% endblock %}
 
+{% from '_tool_intro.html' import tool_intro with context %}
 {% block content %}
 
 <div class="tool-container">
-    <h1>Grammar Fixer</h1>
-    <p class="lead">Fix errors and unclear sentences while keeping your own words.</p>
+    {{ tool_intro('Grammar Fixer', 'Fixes spelling, grammar and punctuation and repairs unclear sentences without rewriting your voice.', [
+        'Upload a Word file to get a corrected copy with its formatting kept, or paste text below.',
+        'Sentences that are already correct are left exactly as you wrote them.',
+        'It costs half as much as humanizing.',
+    ], 'grammar') }}
 
     <form id="humanizer-form" method="POST" enctype="multipart/form-data"
           data-busy-label="Correcting document…" data-verb="Corrected"

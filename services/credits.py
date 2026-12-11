@@ -104,6 +104,23 @@ def price_list():
     return rows
 
 
+def _per_word(rate):
+    return f'{rate:g} credit{"" if rate == 1 else "s"} per word'
+
+
+def price_text(tool):
+    """Short price line for a tool page, e.g. '1 credit per word (Deep mode: 2 credits per word)'."""
+    if tool == 'humanizer':
+        return f"{_per_word(WORD_RATES['humanizer'])} (Deep mode: {_per_word(WORD_RATES['humanizer_deep'])})"
+    if tool in ('essay', 'composition'):
+        return _per_word(WORD_RATES[tool]) + ' requested'
+    if tool in WORD_RATES:
+        return _per_word(WORD_RATES[tool])
+    if tool in PER_SLIDE:
+        return f'{PER_SLIDE[tool]:,} credits per slide'
+    return f'{FLAT_PRICES[tool]:,} credits per resume'
+
+
 def client_rates():
     """The numbers static/js/credits.js needs to quote in the browser."""
     return {'words': WORD_RATES, 'flat': FLAT_PRICES, 'slides': PER_SLIDE}

@@ -49,7 +49,9 @@ login_manager.init_app(app)
 
 
 # Downloads of text already produced do not call the AI or use a tool credit.
-QUOTA_FREE_ENDPOINTS = {'humanizer.humanizer_download', 'grammar.grammar_download'}
+QUOTA_FREE_ENDPOINTS = {
+    'humanizer.humanizer_download', 'grammar.grammar_download', 'resume.resume_download',
+}
 # Paynow's server-to-server result notice cannot carry a form token; the
 # handler trusts nothing in it and re-checks the payment with Paynow.
 CSRF_EXEMPT_ENDPOINTS = {'billing.paynow_result'}
@@ -172,10 +174,10 @@ def inject_credits():
     if not current_user.is_authenticated:
         return {}
     from services.billing_service import billing_enabled
-    from services.credits import balance_of, client_rates
+    from services.credits import balance_of, client_rates, price_text
 
     return {'credit_balance': balance_of(current_user), 'credit_rates': client_rates(),
-            'billing_enabled': billing_enabled()}
+            'billing_enabled': billing_enabled(), 'tool_price': price_text}
 
 
 @app.route('/')

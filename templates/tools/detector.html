@@ -2,11 +2,15 @@
 {% block title %}Writing Style Review | Pro Brainy AI{% endblock %}
 {% block topbar_title %}Writing Style Review{% endblock %}
 
+{% from '_tool_intro.html' import tool_intro with context %}
 {% block content %}
 
 <div class="tool-container">
-    <h1>Writing Style Review</h1>
-    <p class="lead">Paste text or upload TXT, PDF or Word.</p>
+    {{ tool_intro('Writing Style Review', 'Checks text for the patterns readers and AI detectors associate with machine writing, and shows what to revise.', [
+        'Use it before you submit or publish a piece of writing.',
+        'The score is an estimate, not proof: no detector is fully reliable.',
+        'Send the text straight to the Humanizer from the results.',
+    ], 'detector') }}
     <form method="POST" enctype="multipart/form-data" data-credit-tool="detector">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
         <div class="form-group">

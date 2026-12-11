@@ -2,11 +2,15 @@
 {% block title %}AI Humanizer | Pro Brainy AI{% endblock %}
 {% block topbar_title %}AI Humanizer{% endblock %}
 
+{% from '_tool_intro.html' import tool_intro with context %}
 {% block content %}
 
 <div class="tool-container">
-    <h1>AI Humanizer</h1>
-    <p class="lead">Rewrite pasted text or upload a document.</p>
+    {{ tool_intro('AI Humanizer', 'Rewrites stiff or AI-sounding text so it reads as if a person wrote it. Your facts, numbers, names and citations stay exactly as they are.', [
+        'Paste text or upload a TXT, PDF or Word file. Word files keep their headings, tables, images and formatting.',
+        'Standard is quick. Deep writes two versions, keeps the better one and polishes it.',
+        'Headings, short labels and very short lines are left as written and are not charged.',
+    ], 'humanizer') }}
     <form id="humanizer-form" method="POST" enctype="multipart/form-data" data-credit-tool="humanizer">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
         <div class="form-group">

@@ -10,7 +10,7 @@ from services.composition_service import generate_composition  # noqa: E402
 from services.essay_service import generate_essay  # noqa: E402
 from services.grammar_service import fix_grammar  # noqa: E402
 from services.ppt_service import generate_presentation  # noqa: E402
-from services.resume_service import build_resume  # noqa: E402
+from services.resume_service import compose_resume  # noqa: E402
 from services.summarizer_service import summarize_text  # noqa: E402
 
 
@@ -29,9 +29,13 @@ def main():
             'The town library extended its weekday hours from 5 pm to 7 pm. '
             'Staff said the change would help students after school. '
             'The weekend schedule did not change.', 'concise')),
-        ('resume', lambda: build_resume(
-            'Alex Moyo', 'Teaching Assistant', 'Two years supporting classroom activities',
-            'Lesson planning, student support')),
+        ('resume', lambda: compose_resume({
+            'full_name': 'Alex Moyo', 'target_title': 'Teaching Assistant', 'email': '', 'phone': '',
+            'location': '', 'links': '', 'summary': '', 'education': '', 'certifications': '',
+            'projects': '', 'languages': '', 'achievements': '', 'references': '',
+            'experience': 'Teaching assistant, Hope Primary School, 2022 - Present: supported '
+                          'classroom activities and lesson planning',
+            'skills': 'Lesson planning, student support'}, 'modern')['summary']),
         ('presentation', lambda: generate_presentation(
             'The water cycle', 'secondary school students', 3)),
     )

@@ -9,7 +9,6 @@ from services.gemini_service import generate_response
 from services.grammar_service import fix_grammar
 from services.humanizer_service import humanize_text
 from services.ppt_service import generate_presentation
-from services.resume_service import build_resume
 from services.summarizer_service import summarize_text
 
 
@@ -82,13 +81,6 @@ class ToolServiceTests(unittest.TestCase):
         self.assertIn('AI text', prompt)
         self.assertIn('Keep the meaning, facts, names, numbers, citations', prompt)
         self.assertIn('do not summarise', prompt)
-        self.assertNotIn('primary school', prompt.lower())
-
-    @patch('services.resume_service.generate_response', return_value='Resume draft.')
-    def test_resume_prompt_is_professional_without_school_level(self, mock_generate):
-        self.assertEqual(build_resume('Alex', 'Analyst', 'Three years', 'Research'), 'Resume draft.')
-        prompt = mock_generate.call_args[0][0]
-        self.assertIn('professional', prompt)
         self.assertNotIn('primary school', prompt.lower())
 
     @patch('services.summarizer_service.generate_response', return_value='Summary.')
