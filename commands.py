@@ -64,6 +64,43 @@ def ensure_owner(email, username, password, claim_existing=False):
     return 'unchanged'
 
 
+def owner_login(email, password):
+    """The owner account if email and password match OWNER_EMAIL and OWNER_PASSWORD, else None.
+
+    Lets the owner sign in even when the database was emptied (a free host that
+    resets its disk): the account is created, or repaired, as unlimited with
+    the password from the environment. Only the server admin can set those
+    variables, so matching them proves the person is the owner.
+    """
+    import hmac
+
+    owner_email = os.getenv('OWNER_EMAIL', '').strip().lower()
+    owner_password = os.getenv('OWNER_PASSWORD', '')
+    if not owner_email or len(owner_password.strip()) < 12 or not password:
+        return None
+    email_matches = hmac.compare_digest(email.strip().lower().encode(), owner_email.encode())
+    password_matches = any(
+        hmac.compare_digest(password.encode(), candidate.encode())
+        for candidate in dict.fromkeys((owner_password, owner_password.strip()))
+    )
+    if not (email_matches and password_matches):
+        return None
+    user = User.query.filter_by(email=owner_email).first()
+    if user is None:
+        username = os.getenv('OWNER_USERNAME', '').strip() or owner_email.split('@')[0]
+        if User.query.filter_by(username=username).first() is not None:
+            username = f"{owner_email.split('@')[0]}-owner"
+        user = User(username=username, email=owner_email,
+                    password=generate_password_hash(password), unlimited=True)
+        db.session.add(user)
+    else:
+        user.unlimited = True
+        if not check_password_hash(user.password, password):
+            user.password = generate_password_hash(password)
+    db.session.commit()
+    return user
+
+
 def owner_configured():
     """True when the environment asks for an owner account."""
     return bool(os.getenv('OWNER_EMAIL', '').strip()

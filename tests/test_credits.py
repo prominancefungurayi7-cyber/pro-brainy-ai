@@ -343,6 +343,52 @@ class OwnerCommandTests(unittest.TestCase):
                                            'OWNER_CLAIM_EXISTING': ''}):
             self.assertFalse(owner_configured())
 
+    OWNER_ENV = {'OWNER_EMAIL': 'Owner@Example.com', 'OWNER_USERNAME': 'Owner',
+                 'OWNER_PASSWORD': 'Owner-Pass?!?!....', 'OWNER_CLAIM_EXISTING': ''}
+
+    def owner_post(self, client, email, password):
+        client.get('/login')
+        return client.post('/login', data={'_csrf_token': csrf_token(client),
+                                           'email': email, 'password': password})
+
+    def test_owner_details_from_settings_log_in_even_after_the_database_was_emptied(self):
+        from unittest.mock import patch as env_patch
+        client = app.test_client()
+        with env_patch.dict('os.environ', self.OWNER_ENV):
+            response = self.owner_post(client, 'owner@example.com', 'Owner-Pass?!?!....')
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(b'Unlimited credits', client.get('/dashboard').data)
+        with app.app_context():
+            owner = User.query.filter_by(email='owner@example.com').one()
+            self.assertTrue(owner.unlimited)
+            self.assertEqual(owner.username, 'Owner')
+
+    def test_owner_details_repair_an_account_signed_up_with_another_password(self):
+        from unittest.mock import patch as env_patch
+        client = app.test_client()
+        register_client(client, username='Owner', email='owner@example.com')
+        client.post('/logout', data={'_csrf_token': csrf_token(client)})
+        client = app.test_client()
+        with env_patch.dict('os.environ', self.OWNER_ENV):
+            response = self.owner_post(client, 'OWNER@example.com', 'Owner-Pass?!?!....')
+        self.assertEqual(response.status_code, 302)
+        with app.app_context():
+            self.assertEqual(User.query.filter_by(email='owner@example.com').count(), 1)
+            self.assertTrue(User.query.filter_by(email='owner@example.com').one().unlimited)
+        self.assertIn(b'Unlimited credits', client.get('/dashboard').data)
+
+    def test_wrong_owner_password_or_missing_settings_do_not_log_in(self):
+        from unittest.mock import patch as env_patch
+        client = app.test_client()
+        with env_patch.dict('os.environ', self.OWNER_ENV):
+            self.owner_post(client, 'owner@example.com', 'Owner-Pass?!?!...')
+            self.owner_post(client, 'someone@example.com', 'Owner-Pass?!?!....')
+        with env_patch.dict('os.environ', {**self.OWNER_ENV, 'OWNER_PASSWORD': ''}):
+            self.owner_post(client, 'owner@example.com', '')
+        self.assertNotIn(b'Unlimited credits', client.get('/dashboard').data)
+        with app.app_context():
+            self.assertEqual(User.query.count(), 0)
+
     def test_cli_commands(self):
         runner = app.test_cli_runner()
         result = runner.invoke(args=['users', 'ensure-owner'], env={'OWNER_EMAIL': '', 'OWNER_PASSWORD': ''})

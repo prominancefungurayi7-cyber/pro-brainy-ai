@@ -6,6 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from services.credits import grant_signup_bonus
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from commands import owner_login
 from models.user import User, db
 from services.auth_security import (
     clear_login_attempts, issue_device_cookie, known_device_token,
@@ -47,6 +48,12 @@ def login():
             return render_template('auth/login.html'), 429
         user = User.query.filter_by(email=email).first()
         valid_password = check_password_hash(user.password if user else _DUMMY_PASSWORD_HASH, password)
+        if not (user and valid_password):
+            # The owner's details in the server settings always work, even
+            # after a free host has emptied the database.
+            owner = owner_login(email, password)
+            if owner is not None:
+                user, valid_password = owner, True
         if user and valid_password:
             clear_login_attempts(email)
             session.clear()
