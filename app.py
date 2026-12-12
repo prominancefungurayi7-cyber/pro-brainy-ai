@@ -121,6 +121,7 @@ def load_user(user_id):
         return None
 
 
+from routes.admin_routes import admin_bp
 from routes.auth_routes import auth_bp
 from routes.composition_routes import composition_bp
 from routes.credit_routes import credits_bp
@@ -150,6 +151,7 @@ app.register_blueprint(jobs_bp)
 app.register_blueprint(billing_bp)
 app.register_blueprint(legal_bp)
 app.register_blueprint(credits_bp)
+app.register_blueprint(admin_bp)
 
 from commands import register_commands  # noqa: E402
 

@@ -1,0 +1,38 @@
+{% extends 'base.html' %}
+{% block title %}AI check | Pro Brainy AI{% endblock %}
+{% block topbar_title %}AI check{% endblock %}
+{% block content %}
+<div class="tool-container">
+    <h1>AI service check</h1>
+    <p class="lead">Owner only. Sends two tiny test requests to each Gemini model from this server, the same way the tools do.</p>
+    <section class="output-box no-copy">
+        <h2>Settings on this server</h2>
+        <table class="price-table">
+            <tbody>
+                <tr><th scope="row">API key</th><td>{% if configured %}Set (ends {{ key_hint }}){% else %}<strong>Missing</strong>: add GEMINI_API_KEY on Render{% endif %}</td></tr>
+                <tr><th scope="row">Models, in order</th><td>{{ models|join(', ') }}</td></tr>
+                <tr><th scope="row">Thinking level</th><td>{{ thinking }}</td></tr>
+                <tr><th scope="row">Resting after overload</th><td>{{ cooling|join(', ') if cooling else 'None' }}</td></tr>
+            </tbody>
+        </table>
+    </section>
+    {% if rows %}
+    <section class="output-box no-copy">
+        <h2>Test requests</h2>
+        <table class="price-table">
+            <thead><tr><th scope="col">Model</th><th scope="col">Text request (pasted text)</th><th scope="col">JSON request (Word files)</th></tr></thead>
+            <tbody>
+            {% for row in rows %}
+                <tr>
+                    <th scope="row">{{ row.model }}</th>
+                    {% for check in (row.text, row.json) %}
+                    <td>{% if check.ok %}<span class="credit-plus">Working</span>{% else %}<strong class="credit-minus">Failed</strong>{% endif %} ({{ check.seconds }} s)<br><small>{{ check.detail }}</small></td>
+                    {% endfor %}
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </section>
+    {% endif %}
+</div>
+{% endblock %}

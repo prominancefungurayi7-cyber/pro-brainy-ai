@@ -881,3 +881,4 @@ section.output-box.no-copy > p, section.output-box.no-copy li { color: var(--tex
 .innbucks-code img { width: 168px; height: 168px; padding: 8px; border-radius: 8px; background: #fff; }
 .dash-quick-file { gap: 6px; }
 .dash-quick-file > label { color: var(--text-muted); font-size: 13px; font-weight: 500; }
+.credit-minus { color: var(--danger); }
