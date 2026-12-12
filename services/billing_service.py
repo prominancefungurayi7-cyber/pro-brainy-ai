@@ -66,7 +66,10 @@ def credit_packs():
 
 
 def public_base_url():
-    return current_app.config.get('PUBLIC_BASE_URL') or (os.getenv('RENDER_EXTERNAL_URL') or '').rstrip('/') or None
+    url = current_app.config.get('PUBLIC_BASE_URL') or (os.getenv('RENDER_EXTERNAL_URL') or '').rstrip('/')
+    if url and '://' not in url:
+        url = 'https://' + url      # "example.onrender.com" typed without the scheme
+    return url or None
 
 
 def missing_billing_settings():

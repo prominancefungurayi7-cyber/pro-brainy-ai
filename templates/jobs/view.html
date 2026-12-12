@@ -10,7 +10,7 @@
     <div class="output-box no-copy" role="status">
         <h2>Your {{ 'presentation' if job.kind == 'ppt' else 'document' }} is ready</h2>
         {% if job.summary %}<p>{{ job.summary }}</p>{% endif %}
-        {% if job.paragraphs %}<p>{{ 'Corrected' if job.tool == 'grammar' else 'Rewrote' }} {{ job.rewritten }} of {{ job.paragraphs }} paragraphs.</p>{% endif %}
+        {% if job.paragraphs %}<p>{{ 'Corrected' if job.tool == 'grammar' else 'Rewrote' }} {{ job.rewritten }} of {{ job.paragraphs }} paragraphs.{% if job.returned_credits %} {{ '{:,}'.format(job.returned_credits) }} credits for paragraphs kept as written were returned.{% endif %}</p>{% endif %}
         <p><a class="btn" href="{{ job.download_url }}">Download {{ job.filename }}</a></p>
         <p class="muted">The file is kept for one hour.</p>
     </div>

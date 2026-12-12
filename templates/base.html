@@ -18,6 +18,7 @@
     {% block head %}{% endblock %}
     <script>
         try { if (localStorage.getItem('pro-brainy-sidebar') === 'collapsed') document.documentElement.classList.add('sidebar-collapsed'); } catch (error) {}
+        try { if (localStorage.getItem('pro-brainy-theme') === 'dark') document.documentElement.dataset.theme = 'dark'; } catch (error) {}
     </script>
 </head>
 <body class="theme-{{ request.blueprint or 'app' }}">
@@ -64,6 +65,11 @@
                     <span class="balance-card-action nav-text">{% if credit_balance is none %}Owner account{% else %}Buy credits{% endif %}</span>
                 </a>
                 {% endif %}
+                <button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false" title="Switch between light and dark mode">
+                    <span class="theme-icon theme-icon-moon" aria-hidden="true">{{ icon('moon', 16) }}</span>
+                    <span class="theme-icon theme-icon-sun" aria-hidden="true">{{ icon('sun', 16) }}</span>
+                    <span class="nav-text" data-theme-label>Dark mode</span>
+                </button>
                 <p class="legal-links"><a href="{{ url_for('legal.terms') }}">Terms</a><span aria-hidden="true">·</span><a href="{{ url_for('legal.privacy') }}">Privacy</a></p>
                 {% if current_user.is_authenticated %}
                 <div class="account-card" title="Signed in as {{ current_user.username }}">
@@ -114,6 +120,7 @@
         </div>
     </div>
     <script defer src="{{ url_for('static', filename='js/sidebar.js') }}"></script>
+    <script defer src="{{ url_for('static', filename='js/theme.js') }}"></script>
     <script defer src="{{ url_for('static', filename='js/main.js') }}"></script>
     {% if current_user.is_authenticated %}
     <script id="credit-data" type="application/json">{{ {'rates': credit_rates, 'balance': credit_balance, 'estimate_url': url_for('credits.estimate'), 'pricing_url': url_for('billing.pricing')}|tojson }}</script>

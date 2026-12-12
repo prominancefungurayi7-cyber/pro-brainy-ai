@@ -88,6 +88,9 @@ class RedisQueueTests(unittest.TestCase):
         self.assertEqual(self.client.get('/health').get_json()['queue'], 'ok')
 
     def test_model_cooldown_is_shared_through_redis(self):
+        # Earlier tests may leave in-process cooldowns behind; start clean.
+        gemini_service._cooldown_until.clear()
+        self.addCleanup(gemini_service._cooldown_until.clear)
         first = gemini_service.MODELS[0]
         gemini_service._mark_overloaded(first)
         self.assertEqual(gemini_service._models_in_order()[-1], first)

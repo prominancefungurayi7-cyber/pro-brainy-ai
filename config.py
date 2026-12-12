@@ -96,11 +96,12 @@ class Config:
 
     # Payments (Paynow: EcoCash and InnBucks). Billing stays hidden until
     # both credentials are set.
-    PAYNOW_INTEGRATION_ID = os.getenv('PAYNOW_INTEGRATION_ID') or None
-    PAYNOW_INTEGRATION_KEY = os.getenv('PAYNOW_INTEGRATION_KEY') or None
+    # Values pasted into a dashboard often carry stray spaces or quotes.
+    PAYNOW_INTEGRATION_ID = (os.getenv('PAYNOW_INTEGRATION_ID') or '').strip().strip('"\'') or None
+    PAYNOW_INTEGRATION_KEY = (os.getenv('PAYNOW_INTEGRATION_KEY') or '').strip().strip('"\'') or None
     # Paynow test mode only accepts payments made with the merchant's email.
-    PAYNOW_AUTH_EMAIL = os.getenv('PAYNOW_AUTH_EMAIL') or None
-    PUBLIC_BASE_URL = (os.getenv('PUBLIC_BASE_URL') or '').rstrip('/') or None
+    PAYNOW_AUTH_EMAIL = (os.getenv('PAYNOW_AUTH_EMAIL') or '').strip().strip('"\'') or None
+    PUBLIC_BASE_URL = (os.getenv('PUBLIC_BASE_URL') or '').strip().strip('"\'').rstrip('/') or None
 
     BUSINESS_NAME = os.getenv('BUSINESS_NAME', 'Pro Brainy AI')
     SUPPORT_EMAIL = os.getenv('SUPPORT_EMAIL') or None

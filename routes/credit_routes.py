@@ -28,6 +28,25 @@ def take_credits(tool, credits, words=None):
     return None
 
 
+def refund_kept_words(output, billed_words):
+    """After a successful run, return credits for sections kept as written. Returns credits."""
+    kept = getattr(output, 'unchanged_words', 0)
+    charge_id = getattr(g, 'credit_charge_id', None)
+    if not kept or charge_id is None:
+        return 0
+    return credit_service.refund_part(charge_id, kept, billed_words,
+                                      'Sections kept as written were not charged')
+
+
+def refund_shortfall(delivered_words, requested_words):
+    """Return credits for requested words a writer could not deliver. Returns credits."""
+    charge_id = getattr(g, 'credit_charge_id', None)
+    if charge_id is None or delivered_words >= 0.9 * requested_words:
+        return 0
+    return credit_service.refund_part(charge_id, requested_words - delivered_words, requested_words,
+                                      'Shorter than the length requested')
+
+
 def word_file_cost(content, tool, thorough):
     """(document words, billed words, credits, price key) for a Word upload."""
     mode = GRAMMAR if tool == 'grammar' else HUMANIZE

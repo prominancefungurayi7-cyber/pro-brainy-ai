@@ -4,7 +4,7 @@ from pathlib import Path
 from flask import Blueprint, g, render_template, request, send_file
 from werkzeug.utils import secure_filename
 
-from routes.credit_routes import PAYMENT_REQUIRED, take_credits
+from routes.credit_routes import PAYMENT_REQUIRED, refund_kept_words, take_credits
 from routes.humanizer_routes import rewrite_summary
 from services.credits import count_words, quote_words
 from routes.jobs_routes import queue_word_document
@@ -65,7 +65,8 @@ def grammar():
     except (DocumentHumanizationError, GeminiGenerationError) as exc:
         return _render(503 if isinstance(exc, GeminiGenerationError) else 422, error=str(exc))
     g.tool_generated = True
-    return _render(output=output, notice=rewrite_summary(output, 'Corrected'),
+    returned = refund_kept_words(output, words)
+    return _render(output=output, notice=rewrite_summary(output, 'Corrected', returned),
                    download_name=download_name or 'corrected.txt',
                    auto_download=download_name is not None)
 

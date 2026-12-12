@@ -319,6 +319,20 @@ def _refund(record):
     return False
 
 
+def _refund_kept(record, result):
+    """Return the credits for paragraphs kept as written. Never fails the job."""
+    from models.user import db
+    from services.credits import refund_part
+
+    try:
+        return refund_part(record.get('credit_charge_id'), result.get('unchanged_words', 0),
+                           result.get('billed_words', 0), 'Paragraphs kept as written were not charged')
+    except Exception:
+        db.session.rollback()
+        log.exception('Could not return credits for kept paragraphs')
+        return 0
+
+
 def _run_presentation(job_id, record, content, store, save):
     from services.ppt_service import build_presentation_progress
 
@@ -378,8 +392,9 @@ def _run(job_id):
                      total=update.get('total', 0))
             elif update['type'] == 'result':
                 store.put_blob(job_id, 'result', update['file'].getvalue())
+                returned = _refund_kept(record, update)
                 save(state='done', percent=100, rewritten=update.get('rewritten'),
-                     paragraphs=update.get('paragraphs'))
+                     paragraphs=update.get('paragraphs'), returned_credits=returned)
                 log.info('Document job %s done (%s/%s paragraphs changed)',
                          job_id, update.get('rewritten'), update.get('paragraphs'))
         if record['state'] != 'done':

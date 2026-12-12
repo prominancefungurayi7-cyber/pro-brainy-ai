@@ -41,11 +41,12 @@ def build_level_instruction(level):
 
     if education_level == 'A level':
         return (
-            'Write for A level students. Use academic vocabulary, analytical reasoning, coherent argument structure, and mature expression. '
-            'Show depth without becoming unnecessarily dense.'
+            'Write for A level students. Use academic vocabulary, analytical reasoning, a coherent '
+            'argument and mature expression. Show depth without becoming dense.'
         )
 
     return (
-        'Write for tertiary education. Use advanced academic language, nuanced analysis, strong critical insight, and well-developed reasoning. '
-        'Maintain depth, precision, and scholarly tone.'
+        'Write for tertiary education. Use precise academic language, careful analysis, clear '
+        'critical judgement and well-developed reasoning, with depth and precision, in a formal '
+        'scholarly tone.'
     )

@@ -42,9 +42,11 @@
     <p class="flash danger" role="alert">{{ error }}</p>
     {% endif %}
 
+    {% if notice %}<div class="output-box no-copy" role="status">{{ notice }}</div>{% endif %}
+
     {% if output %}
     <div class="output-box">
-        <h2>Generated Essay</h2>
+        <h2>Generated Essay{% if output_words %} <span class="muted">· {{ '{:,}'.format(output_words) }} words</span>{% endif %}</h2>
         <p>{{ output }}</p>
     </div>
     {% endif %}

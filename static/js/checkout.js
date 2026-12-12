@@ -35,11 +35,30 @@
     }
     if (amount) {
         amount.addEventListener('focus', function () {
-            if (customRadio && !customRadio.checked) { customRadio.checked = true; update(); }
+            if (customRadio && !customRadio.checked) { customRadio.checked = true; update(); updateBar(); }
         });
         amount.addEventListener('input', updateCustom);
     }
-    form.addEventListener('change', function () { update(); updateCustom(); });
+    // The bar beside the button always says what is being bought and for how much.
+    var choice = form.querySelector('[data-checkout-choice]');
+    var price = form.querySelector('[data-checkout-price]');
+    function updateBar() {
+        if (!choice || !price) return;
+        var pack = form.querySelector('input[name="pack"]:checked');
+        if (!pack) return;
+        if (pack.value !== 'custom') {
+            choice.textContent = pack.dataset.packLabel || '';
+            price.textContent = '$' + (pack.dataset.packPrice || '');
+            return;
+        }
+        var text = amount ? amount.value.trim().replace(/^\$/, '') : '';
+        var value = Number(text);
+        var ok = /^\d{1,6}(\.\d{1,2})?$/.test(text) && value >= Number(amount.dataset.min) && value <= Number(amount.dataset.max);
+        choice.textContent = ok ? 'Custom · ' + customCredits.textContent : 'Custom amount: enter dollars';
+        price.textContent = ok ? '$' + value.toFixed(2) : '';
+    }
+    if (amount) amount.addEventListener('input', updateBar);
+    form.addEventListener('change', function () { update(); updateCustom(); updateBar(); });
     form.addEventListener('submit', function () {
         if (submit) {
             window.setTimeout(function () { submit.disabled = true; submit.textContent = 'Connecting to Paynow...'; }, 0);
@@ -47,4 +66,5 @@
     });
     update();
     updateCustom();
+    updateBar();
 })();

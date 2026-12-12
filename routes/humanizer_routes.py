@@ -3,7 +3,7 @@ from io import BytesIO
 from flask import Blueprint, g, render_template, request, send_file
 from werkzeug.utils import secure_filename
 
-from routes.credit_routes import PAYMENT_REQUIRED, take_credits
+from routes.credit_routes import PAYMENT_REQUIRED, refund_kept_words, take_credits
 from routes.jobs_routes import queue_word_document
 from services.credits import count_words, humanizer_tool, quote_words
 from services.humanizer_service import HUMANIZE, DocumentHumanizationError, humanize_text
@@ -13,7 +13,7 @@ from services.upload_text import UploadTextError, check_text_length, read_upload
 humanizer_bp = Blueprint('humanizer', __name__)
 
 
-def rewrite_summary(output, verb):
+def rewrite_summary(output, verb, returned_credits=0):
     """One line saying how much of the text changed, e.g. 'Rewrote 4 of 6 paragraphs.'"""
     parts = []
     changed = getattr(output, 'changed_paragraphs', None)
@@ -24,6 +24,8 @@ def rewrite_summary(output, verb):
     if unchanged:
         parts.append(f'{unchanged} of {output.total_sections} sections could not be changed '
                      'without altering facts or wording, so they were kept exactly as you wrote them.')
+        if returned_credits:
+            parts.append(f'{returned_credits:,} credits for those sections were returned.')
     return ' '.join(parts) or None
 
 
@@ -63,7 +65,7 @@ def humanizer():
             try:
                 output = humanize_text(user_text.strip(), thorough)
                 g.tool_generated = True
-                notice = rewrite_summary(output, 'Rewrote')
+                notice = rewrite_summary(output, 'Rewrote', refund_kept_words(output, words))
             except DocumentHumanizationError as exc:
                 error = str(exc)
         elif error is None:

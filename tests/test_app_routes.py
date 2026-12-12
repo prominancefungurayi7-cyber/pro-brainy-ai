@@ -30,6 +30,7 @@ class AppRouteTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json(), {
             'status': 'ok', 'gemini': 'configured', 'database': 'ok', 'queue': 'in_process',
+            'payments': 'missing PAYNOW_INTEGRATION_ID, PAYNOW_INTEGRATION_KEY, PUBLIC_BASE_URL',
         })
 
     @patch('services.gemini_service._client', None)
@@ -142,8 +143,8 @@ class ServiceIntegrationTests(unittest.TestCase):
 
     def test_remaining_service_forms_complete_their_workflows(self):
         cases = (
-            ('/essay', 'services.essay_service.generate_response', {'topic': 'Rainfall', 'word_count': '300'}),
-            ('/composition', 'services.composition_service.generate_response', {'topic': 'A school event', 'word_count': '300'}),
+            ('/essay', 'services.long_form.generate_response', {'topic': 'Rainfall', 'word_count': '300'}),
+            ('/composition', 'services.long_form.generate_response', {'topic': 'A school event', 'word_count': '300'}),
             ('/summarizer', 'services.summarizer_service.generate_response', {'text': 'A long article.', 'style': 'concise'}),
             ('/ppt', 'services.ppt_service.generate_response', {'topic': 'Water cycle', 'audience': 'Students', 'slides': '5'}),
         )
@@ -152,7 +153,8 @@ class ServiceIntegrationTests(unittest.TestCase):
                 response = self.client.post(path, data={'_csrf_token': csrf_token(self.client), **fields})
                 self.assertEqual(response.status_code, 200)
                 self.assertIn(b'Workflow result.', response.data)
-                mock_generate.assert_called_once()
+                # Writers ask once more when the draft is far too short.
+                self.assertIn(mock_generate.call_count, (1, 2) if path in ('/essay', '/composition') else (1,))
 
     def test_grammar_route_requires_text(self):
         response = self.client.post('/grammar', data={'_csrf_token': csrf_token(self.client), 'text': '   '})

@@ -19,7 +19,7 @@ def _wants_json():
 def _public(record):
     data = {key: record.get(key) for key in (
         'state', 'percent', 'processed', 'total', 'rewritten', 'paragraphs', 'error', 'filename', 'tool',
-        'credits', 'refunded', 'kind', 'message', 'summary',
+        'credits', 'refunded', 'kind', 'message', 'summary', 'returned_credits',
     )}
     data['id'] = record['id']
     data['status_url'] = url_for('jobs.job_status', job_id=record['id'])

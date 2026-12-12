@@ -30,7 +30,8 @@
             <legend class="visually-hidden">Choose a credit pack</legend>
             {% for pack in packs.values() %}
             <label class="plan-card pack-option">
-                <input type="radio" name="pack" value="{{ pack.code }}"{% if loop.first %} checked{% endif %}>
+                <input type="radio" name="pack" value="{{ pack.code }}"{% if loop.first %} checked{% endif %}
+                       data-pack-label="{{ pack.name }} · {{ '{:,}'.format(pack.credits) }} credits" data-pack-price="{{ '%.2f'|format(pack.price) }}">
                 <span class="pack-name">{{ pack.name }}</span>
                 <span class="plan-price">${{ '%.2f'|format(pack.price) }}</span>
                 <span class="pack-credits">{{ '{:,}'.format(pack.credits) }} credits</span>
@@ -63,8 +64,15 @@
                 <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="0771234567" maxlength="16">
                 <small class="field-hint">You will get a prompt on this phone. Enter your PIN there to pay.</small>
             </div>
-            <button type="submit" data-checkout-submit>Continue to payment</button>
             <p class="muted">One-off payment processed by Paynow. Credits never expire and are added as soon as Paynow confirms the payment.</p>
+        </div>
+        <div class="checkout-bar" data-checkout-bar>
+            <div class="checkout-bar-summary">
+                <span class="checkout-bar-label">You are buying</span>
+                <strong data-checkout-choice>{% for pack in packs.values() %}{% if loop.first %}{{ pack.name }} · {{ '{:,}'.format(pack.credits) }} credits{% endif %}{% endfor %}</strong>
+            </div>
+            <strong class="checkout-bar-price" data-checkout-price>{% for pack in packs.values() %}{% if loop.first %}${{ '%.2f'|format(pack.price) }}{% endif %}{% endfor %}</strong>
+            <button type="submit" data-checkout-submit>Continue to payment</button>
         </div>
         {% endif %}
     </form>

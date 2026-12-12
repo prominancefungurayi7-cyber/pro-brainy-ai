@@ -13,7 +13,7 @@ from docx.oxml.ns import qn
 from services.gemini_service import GeminiGenerationError, generate_response
 from services.writing_style import (
     GRAMMAR_RULES, HUMANIZE_RULES, humanness_score, introduced_tells, is_light_correction,
-    length_is_faithful, revision_notes, word_range,
+    length_is_faithful, revision_notes, tidy_output, word_range,
 )
 
 # The same engine rewrites (humanize) or proofreads (grammar). Proofreading
@@ -56,10 +56,13 @@ class HumanizedText(str):
     """The rewritten text, plus how many sections had to be kept as written."""
 
     def __new__(cls, text, unchanged_sections=0, total_sections=1,
-                changed_paragraphs=None, total_paragraphs=None):
+                changed_paragraphs=None, total_paragraphs=None, unchanged_words=0):
         value = super().__new__(cls, text)
         value.unchanged_sections = unchanged_sections
         value.total_sections = total_sections
+        # Words in sections kept as written because no safe rewrite was found;
+        # they are not charged for.
+        value.unchanged_words = unchanged_words
         value.changed_paragraphs = changed_paragraphs
         value.total_paragraphs = total_paragraphs
         return value
@@ -126,7 +129,7 @@ def _revise_remaining_tells(source, draft):
         + 'DRAFT: ' + json.dumps(draft, ensure_ascii=False)
     )
     try:
-        revised = generate_response(prompt, raise_on_error=True)
+        revised = tidy_output(generate_response(prompt, raise_on_error=True), source)
     except GeminiGenerationError:
         return draft
     if _safe_text_rewrite(source, revised) and (
@@ -153,10 +156,10 @@ def _humanize_chunk(text, thorough=False, context=None):
         if attempt and not thorough and has_real_rewrite:
             break
         try:
-            candidate = generate_response(
+            candidate = tidy_output(generate_response(
                 prompt + ('\nGive a distinct but equally faithful alternative.' if attempt else ''),
                 raise_on_error=True,
-            )
+            ), text)
         except GeminiGenerationError as exc:
             service_error = exc
             if candidates:
@@ -215,8 +218,8 @@ def _correct_chunk(text, context=None):
     service_error = None
     for _attempt in range(2):
         try:
-            candidate = generate_response(head + feedback + ('\n' if feedback else '') + tail,
-                                          raise_on_error=True)
+            candidate = tidy_output(generate_response(
+                head + feedback + ('\n' if feedback else '') + tail, raise_on_error=True), text)
         except GeminiGenerationError as exc:
             service_error = exc
             continue
@@ -236,13 +239,13 @@ def _process_chunk(text, mode, thorough=False, context=None):
     return _humanize_chunk(text, thorough, context)
 
 
-def _finish_text(mode, source, rewritten, unchanged=0, sections=1):
+def _finish_text(mode, source, rewritten, unchanged=0, sections=1, unchanged_words=0):
     """Count changed paragraphs and, when humanizing, keep short lines as written."""
     src = _PARAGRAPH_SPLIT.split(source)
     out = _PARAGRAPH_SPLIT.split(rewritten)
     src_paragraphs, out_paragraphs = src[0::2], out[0::2]
     if len(src_paragraphs) != len(out_paragraphs):
-        return HumanizedText(rewritten, unchanged, sections)
+        return HumanizedText(rewritten, unchanged, sections, unchanged_words=unchanged_words)
     non_empty = sum(1 for paragraph in src_paragraphs if paragraph.strip())
     keep_short = mode == HUMANIZE and non_empty > 1
     changed = 0
@@ -253,7 +256,7 @@ def _finish_text(mode, source, rewritten, unchanged=0, sections=1):
             out[2 * index] = before
         elif after.strip() != before.strip():
             changed += 1
-    return HumanizedText(''.join(out), unchanged, sections, changed, non_empty)
+    return HumanizedText(''.join(out), unchanged, sections, changed, non_empty, unchanged_words)
 
 
 def _text_chunks(text):
@@ -311,7 +314,9 @@ def humanize_text(text, thorough=False, mode=HUMANIZE):
     if editable and len(failures) == editable:
         raise failures[0]
     rewritten = ''.join(body + chunks[i][1] for i, (body, _) in enumerate(results))
-    return _finish_text(mode, text, rewritten, len(failures), editable)
+    kept_words = sum(len(chunks[i][0].split()) for i, (_, error) in enumerate(results)
+                     if error is not None)
+    return _finish_text(mode, text, rewritten, len(failures), editable, kept_words)
 
 
 _ANCHOR_PATTERN = re.compile(
@@ -816,6 +821,7 @@ def humanize_docx_progress(content, thorough=False, mode=HUMANIZE):
     # Validate every AI response before modifying the document. A failed job
     # must never produce a partial download.
     rewrites = [None] * total
+    failed = [False] * total     # kept as written because no safe edit was found
     kept_original = 0
     processed = 0
     failures = []
@@ -839,6 +845,8 @@ def humanize_docx_progress(content, thorough=False, mode=HUMANIZE):
                 failures.append(exc)
                 batch_rewrites, kept = list(texts), list(range(len(texts)))
             rewrites[offset:offset + len(texts)] = batch_rewrites
+            for index in kept:
+                failed[offset + index] = True
             kept_original += len(kept)
             processed += len(texts)
             yield {
@@ -870,7 +878,10 @@ def humanize_docx_progress(content, thorough=False, mode=HUMANIZE):
     yield {'type': 'progress', 'percent': 95, 'processed': total, 'total': total,
            'preserved': left_as_written + kept_original, 'paragraphs': body_paragraphs}
     yield {'type': 'result', 'file': output, 'unchanged': kept_original,
-           'rewritten': rewritten, 'paragraphs': body_paragraphs}
+           'rewritten': rewritten, 'paragraphs': body_paragraphs,
+           'unchanged_words': sum(len(unit.text.split())
+                                  for unit, was_kept in zip(units, failed) if was_kept),
+           'billed_words': sum(len(unit.text.split()) for unit in units)}
 
 
 def humanize_docx(content, thorough=False, mode=HUMANIZE):

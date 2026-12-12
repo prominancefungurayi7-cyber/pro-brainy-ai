@@ -156,13 +156,13 @@ class RouteHardeningTests(unittest.TestCase):
         mock_ai.assert_not_called()
         self.assertEqual(self._tool_reservations(), 0)
 
-    @patch('services.essay_service.generate_response')
+    @patch('services.long_form.generate_response')
     def test_essay_prompt_asks_for_natural_writing(self, mock_ai):
         mock_ai.return_value = 'An essay.'
         self.client.post('/essay', data={
             '_csrf_token': csrf_token(self.client), 'topic': 'Rivers',
         })
-        prompt = mock_ai.call_args.args[0]
+        prompt = mock_ai.call_args_list[0].args[0]
         self.assertIn('not the way an AI assistant does', prompt)
         self.assertIn(json.dumps('Rivers'), prompt)
 

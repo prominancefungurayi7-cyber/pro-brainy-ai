@@ -40,6 +40,9 @@ AI_VOCABULARY = (
     'garner', 'endeavor', 'endeavour', 'amidst', 'drastically', 'acutely',
     'exceptionally', 'inextricably', 'precipitate', 'engender', 'engenders',
     'a critical role', 'a key role', 'serves as', 'serving as',
+    # Padding that careful writers cut.
+    'in order to', 'due to the fact that', 'a variety of', 'it is essential to',
+    'it is crucial to', 'plays an important role', 'in the modern world',
 )
 
 # Transitions that models stack at the start of sentences.
@@ -81,16 +84,38 @@ NATURAL_WRITING_RULES = (
     'Consequently, Ultimately or Overall; connect ideas through the sentences themselves. '
     'Avoid reflexive lists of three, "not only ... but also" constructions, '
     'rhetorical questions that you answer yourself, and a summarising sentence at the end of '
-    'every paragraph. Do not use em dashes; use commas, full stops, colons or brackets. '
+    'every paragraph. Do not use em dashes or spaced en dashes as punctuation; use commas, '
+    'full stops, colons or brackets. '
     'Avoid inflated words such as profound, exacerbate, utilize, facilitate, thereby, '
     'bolster, cornerstone, drastically and acutely when a plain word says the same. '
     'Keep the logic between sentences visible: keep or add words such as because, so, '
     'but, although, which and when where the original links two ideas, instead of '
     'chopping the text into a string of short separate statements. '
+    'Say things directly: "to" not "in order to", "because" not "due to the fact that", '
+    '"use" not "utilize", and a verb instead of a noun phrase ("decide" not "make a '
+    'decision"). Do not pair near-synonyms ("clear and concise", "each and every"). Do not '
+    'start several sentences in a row the same way, and do not start most sentences with '
+    '"This", "These" or "The". Prefer specific detail over vague words such as various, '
+    'numerous, significant or aspects. '
+)
+# The language and spelling of the source are part of its voice.
+SAME_LANGUAGE_RULE = (
+    'Write in the same language as the original. Keep its spelling conventions: British '
+    'spelling (colour, organise, centre, programme) stays British and American spelling '
+    'stays American. '
+)
+# Zimbabwean schools and most local readers use British English.
+BRITISH_ENGLISH_RULE = (
+    'Use British English spelling and conventions (colour, organise, centre, programme), as '
+    'Zimbabwean schools do. '
 )
 
 HUMANIZE_RULES = (
-    NATURAL_WRITING_RULES
+    'Work sentence by sentence: understand what each one says, then say it the way a '
+    'knowledgeable person would explain it to a colleague, in fresh wording and a fresh '
+    'sentence shape. '
+    + NATURAL_WRITING_RULES
+    + SAME_LANGUAGE_RULE
     + 'Keep every idea, point and example from the original: do not summarise, merge points '
     'away or drop detail, and keep the length close to the original. Keep the meaning, facts, '
     'names, numbers, citations, quotations, degree of certainty and the register of the '
@@ -141,9 +166,62 @@ def ai_tells(text):
         'openers': openers,
         'triads': len(_TRIAD_RE.findall(text)),
         'not_only': len(_NOT_ONLY_RE.findall(text)),
-        'em_dashes': text.count('—'),
+        'em_dashes': dash_count(text),
         'uniform_rhythm': uniform,
     }
+
+
+def dash_count(text):
+    """Em dashes, plus spaced en dashes and double hyphens used the same way."""
+    text = text or ''
+    return text.count('\u2014') + text.count(' \u2013 ') + text.count(' -- ')
+
+
+_PREFACE_RE = re.compile(
+    r'^(?:(?:sure|certainly|okay|of course)[,!.]?\s*)?'
+    r'(?:here(?:\'s| is| are)[^\n]{0,80}|(?:rewritten|revised|corrected|humani[sz]ed|proofread)'
+    r'(?: version| text)?)\s*:\s*\n+', re.IGNORECASE)
+_LABEL_RE = re.compile(r'^(?:TEXT|OUTPUT|ANSWER|DRAFT|REWRITE)\s*:\s*', re.IGNORECASE)
+
+
+def tidy_output(text, source=None):
+    """The model's answer without wrapping it may add: fences, a preface, JSON quotes.
+
+    Prompts send the input as a JSON string, so a model sometimes answers in the
+    same form ("..." with \\n escapes). That wrapping is removed; the words are not.
+    """
+    if not isinstance(text, str):
+        return text
+    out = text.strip()
+    if out.startswith('```'):
+        out = out.split('\n', 1)[-1] if '\n' in out else ''
+        out = out.rsplit('```', 1)[0].strip()
+    out = _PREFACE_RE.sub('', out, count=1).strip()
+    out = _LABEL_RE.sub('', out, count=1).strip()
+    src = (source or '').strip()
+    if len(out) >= 2 and out[0] == out[-1] == '"' and not src.startswith('"'):
+        try:
+            import json
+            decoded = json.loads(out)
+            out = decoded.strip() if isinstance(decoded, str) else out[1:-1].strip()
+        except ValueError:
+            out = out[1:-1].strip()
+    if '\\n' in out and '\n' not in out and '\n' in src:
+        out = out.replace('\\n', '\n')
+    return out
+
+
+def strip_markdown(text):
+    """Plain text from a model answer that used Markdown headings or emphasis."""
+    if not isinstance(text, str):
+        return text
+    lines = []
+    for line in text.split('\n'):
+        line = re.sub(r'^\s{0,3}#{1,6}\s+', '', line)
+        line = re.sub(r'\*\*(.+?)\*\*|__(.+?)__', lambda m: m.group(1) or m.group(2), line)
+        line = re.sub(r'(?<![\w*])\*(?!\s)([^*\n]+?)(?<!\s)\*(?![\w*])', r'\1', line)
+        lines.append(line.rstrip())
+    return re.sub(r'\n{3,}', '\n\n', '\n'.join(lines)).strip()
 
 
 def burstiness(text):
@@ -215,7 +293,8 @@ def revision_notes(text, source=None):
     tells = ai_tells(text)
     notes = []
     if tells['em_dashes'] > (ai_tells(source)['em_dashes'] if source is not None else 0):
-        notes.append('replace the em dashes with commas, full stops, colons or brackets')
+        notes.append('replace the dashes used as punctuation (em dashes or spaced en dashes) '
+                     'with commas, full stops, colons or brackets')
     if is_choppy(source, text):
         notes.append('the text is broken into too many short statements; join related '
                      'sentences with words such as because, so, which or although so the '
@@ -246,7 +325,9 @@ GRAMMAR_RULES = (
     'introduce stock transitions (Furthermore, Moreover, Additionally, In conclusion), em '
     'dashes, or words such as delve, crucial, vital, robust, leverage, foster, seamless, '
     'pivotal, showcase or tapestry unless the text already uses them. Keep names, numbers, '
-    'citations, quotations and the degree of certainty unchanged. '
+    'citations, quotations and the degree of certainty unchanged. Keep the text in its own '
+    'language and spelling variety: British spellings such as colour, organise, centre and '
+    'programme are correct, not errors, and so are American ones. '
 )
 
 
@@ -256,7 +337,7 @@ def introduced_tells(source, candidate):
     found = [word for word in after['vocabulary'] if word not in before['vocabulary']]
     found += [opener for opener in after['openers'] if opener not in before['openers']]
     if after['em_dashes'] > before['em_dashes']:
-        found.append('em dashes')
+        found.append('dashes')
     if after['not_only'] > before['not_only']:
         found.append('"not only ... but also"')
     return found

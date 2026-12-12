@@ -1,5 +1,6 @@
 """Bounded extraction of text supplied to the short-form Gemini tools."""
 
+import re
 from io import BytesIO
 from pathlib import Path
 from zipfile import ZipFile
@@ -40,6 +41,43 @@ def _paragraphs_in_order(container):
                         yield from _paragraphs_in_order(cell)
 
 
+_BULLET_START = re.compile(r'^(?:[-*\u2022\u25aa\u25cf]|\d{1,3}[.)]|[a-z][.)])\s')
+_SENTENCE_END = re.compile(r'[.!?:;)\]"\u201d]$')
+
+
+def reflow_pdf_text(text):
+    """Join the hard line breaks a PDF puts inside paragraphs.
+
+    PDF text keeps every printed line as its own line, so one sentence is split
+    across several "paragraphs" and tools treat each fragment separately.
+    Lines are joined unless the break looks real: a blank line, a list item,
+    or a line that ends a sentence or is a short heading before a capital.
+    """
+    paragraphs, current = [], ''
+    for raw in text.replace('\r\n', '\n').split('\n'):
+        line = raw.strip()
+        if not line:
+            if current:
+                paragraphs.append(current)
+                current = ''
+            continue
+        if not current:
+            current = line
+            continue
+        starts_upper = line[:1].isupper() or line[:1].isdigit()
+        heading = len(current) <= 60 and not _SENTENCE_END.search(current)
+        if (_BULLET_START.match(line) or (starts_upper and (_SENTENCE_END.search(current) or heading))):
+            paragraphs.append(current)
+            current = line
+        elif current.endswith('-') and line[:1].islower():
+            current += line          # a word split by the line break: "infor-" + "mation"
+        else:
+            current += ' ' + line
+    if current:
+        paragraphs.append(current)
+    return '\n'.join(paragraphs)
+
+
 def _read_pdf(content):
     if not content.startswith(b'%PDF-'):
         raise UploadTextError('Please upload a valid PDF file.')
@@ -63,7 +101,7 @@ def _read_pdf(content):
         raise
     except Exception as exc:
         raise UploadTextError('Please upload a valid PDF file.') from exc
-    text = '\n'.join(parts).strip()
+    text = reflow_pdf_text('\n'.join(parts)).strip()
     if not text:
         raise UploadTextError(
             'This PDF has no selectable text. A scanned PDF needs OCR before processing.'

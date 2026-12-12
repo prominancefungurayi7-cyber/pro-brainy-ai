@@ -196,6 +196,10 @@ def refund(charge_id, reason=None):
         if CreditTransaction.query.filter_by(kind='refund', reference=f'use:{entry.id}').first():
             db.session.rollback()
             return False
+        # Never return more than was taken: a partial refund may already exist.
+        earlier = CreditTransaction.query.filter_by(kind='refund', reference=f'part:{entry.id}').first()
+        if earlier is not None:
+            amount = max(0, amount - earlier.delta)
         user.credits += amount
         db.session.add(CreditTransaction(
             user_id=user.id, delta=amount, balance_after=user.credits, kind='refund',
@@ -208,6 +212,45 @@ def refund(charge_id, reason=None):
             db.session.rollback()
             return False
         return True
+
+
+def refund_part(charge_id, words_kept, words_billed, reason=None):
+    """Return the share of a charge for words a tool left as written.
+
+    Used when some sections could not be rewritten safely and were kept
+    exactly as the user wrote them. Happens at most once per charge (the
+    ledger's unique kind/reference). Returns the credits given back.
+    """
+    if charge_id is None or not words_kept or not words_billed:
+        return 0
+    with _balance_lock:
+        entry = db.session.get(CreditTransaction, charge_id)
+        if entry is None or entry.kind != 'use' or entry.delta >= 0:
+            db.session.rollback()
+            return 0
+        user = _locked_user(entry.user_id)
+        if user is None:
+            db.session.rollback()
+            return 0
+        share = min(1.0, words_kept / words_billed)
+        amount = min(-entry.delta, int(-entry.delta * share))
+        if amount <= 0 or CreditTransaction.query.filter(
+                CreditTransaction.kind == 'refund',
+                CreditTransaction.reference.in_((f'use:{entry.id}', f'part:{entry.id}'))).first():
+            db.session.rollback()
+            return 0
+        user.credits += amount
+        db.session.add(CreditTransaction(
+            user_id=user.id, delta=amount, balance_after=user.credits, kind='refund',
+            tool=entry.tool, words=words_kept, reference=f'part:{entry.id}',
+            note=(reason or 'Text kept as written')[:200],
+        ))
+        try:
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            return 0
+        return amount
 
 
 def grant(user_id, credits, kind, reference=None, note=None):
@@ -281,13 +324,15 @@ def usage_summary(user_id, now=None, scan=500):
             .filter(CreditTransaction.kind.in_(('use', 'refund')))
             .order_by(CreditTransaction.id.desc()).limit(scan).all())
     refunded = {row.reference for row in rows if row.kind == 'refund'}
+    partial = {row.reference: row.delta for row in rows
+               if row.kind == 'refund' and (row.reference or '').startswith('part:')}
     runs = [row for row in rows if row.kind == 'use' and f'use:{row.id}' not in refunded]
     this_month = [row for row in runs if _aware(row.created_at) >= month_start]
     tools = Counter(TOOL_LABELS.get(row.tool, row.tool or 'Tool').split(' (')[0] for row in this_month)
     return {
         'runs': len(this_month),
         'words': sum(row.words or 0 for row in this_month),
-        'credits': -sum(row.delta for row in this_month),
+        'credits': -sum(row.delta + partial.get(f'part:{row.id}', 0) for row in this_month),
         'favourite': tools.most_common(1)[0][0] if tools else None,
         'recent': [{
             'tool': TOOL_LABELS.get(row.tool, row.tool or 'Tool'),

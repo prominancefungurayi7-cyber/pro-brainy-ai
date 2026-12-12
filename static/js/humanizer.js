@@ -37,8 +37,10 @@
         if (job.rewritten === null || job.rewritten === undefined || !Number.isFinite(rewritten) || !(paragraphs > 0)) {
             return 'Complete. Your Word file is downloading.';
         }
+        const returned = Number(job.returned_credits) > 0
+            ? ` ${Number(job.returned_credits).toLocaleString()} credits for paragraphs kept as written were returned.` : '';
         return `Complete. ${verb} ${rewritten} of ${paragraphs} paragraphs. Your Word file is downloading.` +
-            (rewritten < paragraphs ? ` ${keptNote}` : '');
+            (rewritten < paragraphs ? ` ${keptNote}` : '') + returned;
     }
 
     async function readJson(response) {

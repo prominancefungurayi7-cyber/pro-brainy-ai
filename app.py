@@ -200,6 +200,10 @@ def health():
         checks['database'] = 'unavailable'
     queue = redis_ok()
     checks['queue'] = 'in_process' if queue is None else ('ok' if queue else 'unavailable')
+    # Which payment settings are still missing (names only, never values).
+    from services.billing_service import missing_billing_settings
+    missing = missing_billing_settings()
+    checks['payments'] = 'ready' if not missing else 'missing ' + ', '.join(missing)
     healthy = (checks['gemini'] == 'configured' and checks['database'] == 'ok'
                and checks['queue'] != 'unavailable')
     return jsonify({'status': 'ok' if healthy else 'unavailable', **checks}), (200 if healthy else 503)

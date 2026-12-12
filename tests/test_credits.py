@@ -177,7 +177,7 @@ class CreditFlowTests(unittest.TestCase):
         self.post('/summarizer', text='w ' * 100)
         self.assertEqual(self.balance(), 925)
 
-    @patch('routes.essay_routes.generate_essay', return_value='Essay.')
+    @patch('routes.essay_routes.generate_essay', return_value='word ' * 150)
     @patch('routes.resume_routes.compose_resume', return_value=SAMPLE_RESUME)
     def test_writers_charge_for_requested_words_and_resume_is_flat(self, _resume, _essay):
         self.post('/essay', topic='Rain', word_count='150')
@@ -187,6 +187,50 @@ class CreditFlowTests(unittest.TestCase):
         page = self.post('/essay', topic='Rain', word_count='100')
         self.assertEqual(page.status_code, 402)
         self.assertEqual(self.balance(), 50)
+
+    def test_humanizer_returns_credits_for_sections_kept_as_written(self):
+        text = ' '.join(['word'] * 100)
+        kept = HumanizedText('rewritten text', unchanged_sections=1, total_sections=2,
+                             unchanged_words=50)
+        with patch('routes.humanizer_routes.humanize_text', return_value=kept):
+            page = self.post('/humanizer', text=text)
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(self.balance(), 950)       # charged 100, 50 returned
+        self.assertIn(b'50 credits for those sections were returned', page.data)
+        with app.app_context():
+            refunds = CreditTransaction.query.filter_by(kind='refund').all()
+            self.assertEqual([(r.delta, r.reference[:5]) for r in refunds], [(50, 'part:')])
+            # A later failure refund for the same charge cannot over-refund.
+            charge = CreditTransaction.query.filter_by(kind='use').one()
+            self.assertTrue(credits.refund(charge.id, 'test'))
+        self.assertEqual(self.balance(), 1000)
+
+    def test_word_file_paragraphs_kept_as_written_are_not_charged(self):
+        first = 'A body paragraph of the report with enough words to rewrite.'
+        second = 'Second body paragraph lists 12 items, also long enough here.'
+        content = word_file(first, second)
+
+        def fake(prompt, **_kwargs):
+            items = json.loads(prompt.split('\n')[-1])
+            # The second paragraph's number is changed, so its rewrite is rejected.
+            return json.dumps([{'id': item['id'], 'text': item['text'].replace('report', 'paper')
+                                .replace('12', '13')} for item in items])
+
+        with patch('services.humanizer_service.generate_response', side_effect=fake):
+            _response, job, data = run_docx_job(self.client, '/humanizer', {}, 'report.docx', content)
+        self.assertEqual(job['state'], 'done')
+        kept_words = len(second.split())
+        billed = len(first.split()) + kept_words
+        self.assertEqual(job['returned_credits'], kept_words)
+        self.assertEqual(self.balance(), 1000 - billed + kept_words)
+
+    @patch('routes.essay_routes.generate_essay', return_value='word ' * 60)
+    def test_a_short_essay_returns_the_credits_for_the_missing_words(self, _essay):
+        page = self.post('/essay', topic='Rain', word_count='100')
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(self.balance(), 940)       # charged 100, 40 returned
+        self.assertIn(b'40 credits were returned', page.data)
+        self.assertIn(b'60 words', page.data)
 
     @patch('services.humanizer_service.generate_response', side_effect=echo)
     def test_word_files_charge_only_the_paragraphs_that_are_rewritten(self, _ai):
