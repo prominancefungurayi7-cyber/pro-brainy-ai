@@ -89,7 +89,7 @@ class Config:
     SENTRY_ENVIRONMENT = os.getenv('SENTRY_ENVIRONMENT', 'production')
     LOG_LEVEL = os.getenv('LOG_LEVEL', 'INFO')
 
-    # Payments (Paynow: EcoCash, OneMoney, cards). Billing stays hidden until
+    # Payments (Paynow: EcoCash and InnBucks). Billing stays hidden until
     # both credentials are set.
     PAYNOW_INTEGRATION_ID = os.getenv('PAYNOW_INTEGRATION_ID') or None
     PAYNOW_INTEGRATION_KEY = os.getenv('PAYNOW_INTEGRATION_KEY') or None

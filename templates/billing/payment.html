@@ -19,7 +19,7 @@
     <div class="humanizer-progress" role="status" aria-live="polite">
         <div class="humanizer-progress-heading"><strong>Waiting for your payment</strong></div>
         <p>
-            {% if payment.method in ('ecocash', 'onemoney') %}Check your phone ({{ payment.phone }}) and enter your PIN to approve ${{ '%.2f'|format(payment.amount_cents / 100) }}.
+            {% if payment.method == 'ecocash' %}Check your phone ({{ payment.phone }}) and enter your PIN to approve ${{ '%.2f'|format(payment.amount_cents / 100) }}.
             {% else %}Finish the payment on the Paynow page.{% endif %}
             This page updates by itself.
         </p>

@@ -1,4 +1,4 @@
-"""Minimal Paynow (Zimbabwe) client: web checkout, EcoCash/OneMoney, status polls.
+"""Minimal Paynow (Zimbabwe) client: web checkout, EcoCash prompts, status polls.
 
 Follows Paynow's integration protocol: fields are posted form-encoded and
 signed with a SHA-512 hash of their values, in the order sent, followed by

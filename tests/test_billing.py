@@ -86,7 +86,7 @@ class PaynowClientTests(unittest.TestCase):
 
     def test_zimbabwe_numbers_are_normalised_and_checked_against_the_network(self):
         self.assertEqual(normalize_phone('+263 77 123 4567', 'ecocash'), '0771234567')
-        self.assertEqual(normalize_phone('0712345678', 'onemoney'), '0712345678')
+        self.assertEqual(normalize_phone('0781234567', 'ecocash'), '0781234567')
         with self.assertRaisesRegex(BillingError, 'EcoCash'):
             normalize_phone('0712345678', 'ecocash')
         with self.assertRaises(BillingError):
@@ -183,6 +183,16 @@ class BillingFlowTests(unittest.TestCase):
         page = self.client.get('/pricing').get_data(as_text=True)
         self.assertIn('value="web" checked', page)
         self.assertIn('Continue to payment', page)
+
+    def test_only_ecocash_and_innbucks_are_offered(self):
+        page = self.client.get('/pricing').get_data(as_text=True)
+        self.assertIn('value="ecocash"', page)
+        self.assertIn('InnBucks', page)
+        self.assertNotIn('OneMoney', page)
+        self.assertNotIn('value="onemoney"', page)
+        # A forged OneMoney checkout is refused without contacting Paynow.
+        self.checkout(method='onemoney', phone='0712345678')
+        self.assertEqual(self.gateway.started, [])
 
     def test_mobile_payment_waits_then_adds_the_pack_credits(self):
         response = self.checkout()

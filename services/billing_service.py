@@ -20,7 +20,8 @@ from models.user import db
 from services import credits as credit_service
 from services.paynow_client import FAILED_STATUSES, PAID_STATUSES, PaynowClient, PaynowError
 
-MOBILE_METHODS = {'ecocash': ('077', '078'), 'onemoney': ('071',)}
+# Phone prompts offered at checkout. InnBucks is paid on the Paynow page.
+MOBILE_METHODS = {'ecocash': ('077', '078')}
 PAYMENT_METHODS = ('web',) + tuple(MOBILE_METHODS)
 STATUS_CHECK_SECONDS = 5
 STOP_CHECKING_AFTER = timedelta(days=1)
@@ -96,8 +97,7 @@ def normalize_phone(phone, method):
     if not re.fullmatch(r'07\d{8}', digits):
         raise BillingError('Enter a Zimbabwe mobile number such as 0771234567.')
     if not digits.startswith(MOBILE_METHODS[method]):
-        names = {'ecocash': 'an EcoCash (077 or 078)', 'onemoney': 'a OneMoney (071)'}
-        raise BillingError(f'Enter {names[method]} number for this payment method.')
+        raise BillingError('Enter an EcoCash (077 or 078) number for this payment method.')
     return digits
 
 
