@@ -33,7 +33,7 @@ jobs:
         run: |
           set -o pipefail
           python -m unittest discover -s tests -t . 2>&1 | tee test-output.txt || {
-            grep -E '^(FAIL|ERROR):' test-output.txt | sed 's/^/::error title=Failing test::/' || true
+            python scripts/ci_annotate.py test-output.txt || true
             exit 1
           }
       - uses: actions/setup-node@v4
