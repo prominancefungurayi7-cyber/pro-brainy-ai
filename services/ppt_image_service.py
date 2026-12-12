@@ -1,4 +1,9 @@
-"""Bounded Wikimedia Commons diagram search for generated presentations.
+"""Bounded Wikimedia diagram search for generated presentations.
+
+The pictures in the matching English Wikipedia article are tried first: they
+are chosen by editors to teach the subject (for example the diagram in
+"Dilation (morphology)"). Commons full-text search is the fallback. Only
+Commons-hosted files with an open license are ever used.
 
 Only image thumbnails returned by the Commons API are fetched. Missing or
 uncertain license/relevance information produces no image, letting the
@@ -18,6 +23,9 @@ from PIL import Image, UnidentifiedImageError
 
 
 API_ENDPOINT = 'https://commons.wikimedia.org/w/api.php'
+WIKIPEDIA_ENDPOINT = 'https://en.wikipedia.org/w/api.php'
+ARTICLE_IMAGES = 6
+MIN_SIDE = 150
 API_MAX_BYTES = 256_000
 IMAGE_MAX_BYTES = 3_000_000
 IMAGE_MAX_PIXELS = 8_000_000
@@ -37,6 +45,12 @@ _DOCUMENT_TITLE_RE = re.compile(
     r'\b(?:title page|cover|book|thesis|dissertation|journal|paper|report|document|pdf|scan|'
     r'page \d+|p\. ?\d+|vol\.? ?\d+|volume|proceedings|catalogue|catalog|manuscript|'
     r'newspaper|magazine|letter|certificate|patent)\b', re.IGNORECASE)
+# Interface pictures that appear on article pages but illustrate nothing.
+_ICON_RE = re.compile(
+    r'(?:icon|logo|symbol|ambox|question[ _]book|wiki|commons|padlock|oojs|portal|'
+    r'edit-|stub|flag[ _]of|crystal|nuvola|disambig|lock-|red[ _]pencil|folder|sound|'
+    r'protection|shackle|magnify|speaker|increase|decrease|steady)',
+    re.IGNORECASE)
 _LICENSE_RE = re.compile(r'^CC BY(?:-SA)? [234]\.0$', re.IGNORECASE)
 _STOP_WORDS = {'and', 'the', 'for', 'with', 'from', 'into', 'diagram', 'chart',
                'process', 'illustration', 'overview', 'visual', 'showing'}
@@ -104,6 +118,52 @@ def _fetch_bounded(url, max_bytes):
         return content, response.headers.get('Content-Type', '').split(';', 1)[0].lower()
 
 
+def _api_json(endpoint, parameters):
+    payload, content_type = _fetch_bounded(endpoint + '?' + urlencode(parameters), API_MAX_BYTES)
+    if content_type and content_type != 'application/json':
+        return {}
+    parsed = json.loads(payload)
+    return parsed if isinstance(parsed, dict) else {}
+
+
+def _wikipedia_pages(query):
+    """Commons file pages for the pictures in the best matching Wikipedia article, in page order."""
+    found = _api_json(WIKIPEDIA_ENDPOINT, {
+        'action': 'query', 'format': 'json', 'formatversion': '2', 'list': 'search',
+        'srsearch': query, 'srlimit': '1', 'srnamespace': '0',
+    })
+    results = (found.get('query') or {}).get('search') if isinstance(found.get('query'), dict) else None
+    if not isinstance(results, list) or not results or not isinstance(results[0], dict):
+        return []
+    article = results[0].get('title')
+    # The article must be about the query, not merely mention it.
+    if not isinstance(article, str) or not _relevant(query, article, needed=1):
+        return []
+    parsed = _api_json(WIKIPEDIA_ENDPOINT, {
+        'action': 'parse', 'format': 'json', 'formatversion': '2', 'page': article,
+        'prop': 'images', 'redirects': '1',
+    })
+    names = (parsed.get('parse') or {}).get('images') if isinstance(parsed.get('parse'), dict) else None
+    if not isinstance(names, list):
+        return []
+    names = [name for name in names
+             if isinstance(name, str) and not _ICON_RE.search(name)
+             and name.rsplit('.', 1)[-1].casefold() in {'png', 'jpg', 'jpeg', 'svg'}][:ARTICLE_IMAGES]
+    if not names:
+        return []
+    info = _api_json(API_ENDPOINT, {
+        'action': 'query', 'format': 'json', 'formatversion': '2',
+        'titles': '|'.join('File:' + name.replace('_', ' ') for name in names),
+        'prop': 'imageinfo', 'iiprop': 'url|mime|size|extmetadata', 'iiurlwidth': '1200',
+    })
+    pages = (info.get('query') or {}).get('pages') if isinstance(info.get('query'), dict) else None
+    if not isinstance(pages, list):
+        return []
+    order = {'File:' + name.replace('_', ' '): index for index, name in enumerate(names)}
+    pages = [page for page in pages if isinstance(page, dict) and page.get('title') in order]
+    return sorted(pages, key=lambda page: order[page['title']])
+
+
 def _query_pages(query):
     parameters = urlencode({
         'action': 'query',
@@ -114,7 +174,7 @@ def _query_pages(query):
         'gsrsearch': query,
         'gsrlimit': str(SEARCH_RESULTS),
         'prop': 'imageinfo',
-        'iiprop': 'url|mime|extmetadata',
+        'iiprop': 'url|mime|size|extmetadata',
         'iiurlwidth': '1200',
     })
     payload, content_type = _fetch_bounded(API_ENDPOINT + '?' + parameters, API_MAX_BYTES)
@@ -149,7 +209,7 @@ def _license_details(metadata):
     return name, url
 
 
-def _relevant(query, title):
+def _relevant(query, title, needed=2):
     terms = [
         term for term in re.findall(r'[a-z0-9]+', query.casefold())
         if len(term) >= 4 and term not in _STOP_WORDS
@@ -157,7 +217,7 @@ def _relevant(query, title):
     if not terms:
         return False
     title_terms = set(re.findall(r'[a-z0-9]+', title.casefold()))
-    return sum(term in title_terms for term in set(terms)) >= min(2, len(set(terms)))
+    return sum(term in title_terms for term in set(terms)) >= min(needed, len(set(terms)))
 
 
 def _valid_image(payload, content_type):
@@ -182,6 +242,14 @@ def find_diagram(query):
     cleaned_query = ' '.join(query.split())[:100]
     if not cleaned_query or not _relevant(cleaned_query, cleaned_query):
         return None
+    try:
+        article_pages = _wikipedia_pages(cleaned_query)
+    except (HTTPError, URLError, OSError, TimeoutError, ValueError, json.JSONDecodeError):
+        article_pages = []
+    # The article was matched to the query, so its pictures need not repeat its words.
+    image = _first_usable(cleaned_query, article_pages, check_title=False)
+    if image is not None:
+        return image
     # Commons full-text search is dominated by scanned PDFs, so only pictures
     # and drawings are searched. Words such as "diagram" must also appear in the
     # file page, which hides good photos, so a search without them follows.
@@ -218,13 +286,13 @@ def is_document_scan(title, mime):
     return mime not in PICTURE_MIMES or bool(_DOCUMENT_TITLE_RE.search(title)) or len(title.split()) > 14
 
 
-def _first_usable(cleaned_query, pages):
+def _first_usable(cleaned_query, pages, check_title=True):
     downloads = 0
     for page in pages:
         if not isinstance(page, dict) or not isinstance(page.get('title'), str) or not page['title'].startswith('File:'):
             continue
         title = page['title'][5:]
-        if not _relevant(cleaned_query, title):
+        if check_title and not _relevant(cleaned_query, title):
             continue
         if _foreign_labels(title):
             continue
@@ -232,6 +300,9 @@ def _first_usable(cleaned_query, pages):
         if not isinstance(infos, list) or not infos or not isinstance(infos[0], dict):
             continue
         info = infos[0]
+        width, height = info.get('width'), info.get('height')
+        if isinstance(width, int) and isinstance(height, int) and min(width, height) < MIN_SIDE:
+            continue          # icons and badges, not illustrations
         if is_document_scan(title.rsplit('.', 1)[0].replace('_', ' '), info.get('mime')):
             continue
         metadata = info.get('extmetadata') or {}

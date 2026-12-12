@@ -9,6 +9,12 @@ from services.ppt_image_service import _allowed_media_url, find_diagram
 
 
 class CommonsDiagramTests(unittest.TestCase):
+    def setUp(self):
+        # These tests cover Commons search; the Wikipedia article step finds nothing.
+        patcher = patch('services.ppt_image_service._wikipedia_pages', return_value=[])
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_media_url_rejects_external_hosts_and_redirect_paths(self):
         self.assertTrue(_allowed_media_url(
             'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/example.png'
@@ -102,6 +108,61 @@ class CommonsDiagramTests(unittest.TestCase):
             self.assertTrue(_foreign_labels(title), title)
         for title in ('Rooftop Solar Panels 3KW.jpg', 'Electrical fuse box 1.jpg', 'Water cycle.png'):
             self.assertFalse(_foreign_labels(title), title)
+
+
+def _png(size=(400, 300)):
+    image = BytesIO()
+    Image.new('RGB', size, 'white').save(image, format='PNG')
+    return image.getvalue()
+
+
+def _file_page(title, width=400, height=300):
+    return {'title': 'File:' + title, 'imageinfo': [{
+        'mime': 'image/png', 'width': width, 'height': height,
+        'thumburl': 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/' + title.replace(' ', '_'),
+        'descriptionurl': 'https://commons.wikimedia.org/wiki/File:' + title.replace(' ', '_'),
+        'extmetadata': {'LicenseShortName': {'value': 'Public domain'}},
+    }]}
+
+
+class WikipediaArticleImageTests(unittest.TestCase):
+    @patch('services.ppt_image_service._fetch_bounded')
+    def test_article_pictures_are_used_in_page_order_without_icons(self, fetch):
+        responses = {
+            'list=search': {'query': {'search': [{'title': 'Dilation (morphology)'}]}},
+            'action=parse': {'parse': {'images': ['Semi-protection-shackle.svg', 'Tiny.png',
+                                                  'Dilation.png', 'Grayscale.gif']}},
+            'prop=imageinfo': {'query': {'pages': [
+                _file_page('Dilation.png'), _file_page('Tiny.png', 40, 40)]}},
+        }
+
+        def fake(url, _limit):
+            if 'upload.wikimedia.org' in url:
+                return _png(), 'image/png'
+            for key, value in responses.items():
+                if key in url:
+                    return json.dumps(value).encode(), 'application/json'
+            raise AssertionError(url)
+
+        fetch.side_effect = fake
+        result = find_diagram('dilation morphology')
+        self.assertIsNotNone(result)
+        self.assertEqual(result.title, 'Dilation')
+        urls = [call.args[0] for call in fetch.call_args_list]
+        self.assertIn('en.wikipedia.org', urls[0])
+        # Icons and animations are never asked about; the tiny picture is skipped.
+        info_url = next(url for url in urls if 'prop=imageinfo' in url)
+        self.assertNotIn('shackle', info_url)
+        self.assertNotIn('Grayscale', info_url)
+        self.assertNotIn('Tiny', urls[-1])
+
+    @patch('services.ppt_image_service._fetch_bounded')
+    def test_an_unrelated_article_is_not_used(self, fetch):
+        from services.ppt_image_service import _wikipedia_pages
+        fetch.return_value = (json.dumps({'query': {'search': [{'title': 'Pancake'}]}}).encode(),
+                              'application/json')
+        self.assertEqual(_wikipedia_pages('dilation morphology'), [])
+        self.assertEqual(fetch.call_count, 1)
 
 
 if __name__ == '__main__':

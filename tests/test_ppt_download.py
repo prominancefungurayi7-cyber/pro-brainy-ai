@@ -115,7 +115,7 @@ class PowerPointDownloadTests(unittest.TestCase):
                 self.assertIn('A puddle drying', texts(deck.slides[1]))
                 notes = deck.slides[1].notes_slide.notes_text_frame.text
                 self.assertIn('Explain how energy', notes)
-                self.assertIn('Example: A puddle', notes)
+                self.assertIn('Real-world example: A puddle', notes)
                 self.assertIn(detail, fake.prompts[0])
                 self.assertIn('2 worked examples', job['summary'])
         self.assertTrue(find.called)
@@ -149,7 +149,7 @@ class PowerPointDownloadTests(unittest.TestCase):
         with patch('services.ppt_service.find_diagram', return_value=book):
             _response, job, deck = self.build(include_diagrams='on')
         self.assertFalse(any(shape.shape_type == 13 for s in deck.slides for shape in s.shapes))
-        self.assertIn('KEY IDEA', texts(list(deck.slides)[1]))
+        self.assertIn('REMEMBER', texts(list(deck.slides)[1]))
         self.assertIn('no suitable openly licensed images', job['summary'])
 
     @patch('services.ppt_service.find_diagram')
