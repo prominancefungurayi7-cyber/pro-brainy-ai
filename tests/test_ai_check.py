@@ -25,6 +25,11 @@ class AiCheckPageTests(unittest.TestCase):
 
     def test_hidden_from_normal_accounts(self):
         self.assertEqual(self.client.get('/owner/ai-check').status_code, 404)
+        self.assertNotIn('/owner/ai-check', self.client.get('/dashboard').get_data(as_text=True))
+
+    def test_owner_sees_it_in_the_sidebar(self):
+        self.make_owner()
+        self.assertIn('href="/owner/ai-check"', self.client.get('/dashboard').get_data(as_text=True))
 
     @patch('services.gemini_service.is_gemini_configured', return_value=True)
     @patch('services.gemini_service._generate_with_model')

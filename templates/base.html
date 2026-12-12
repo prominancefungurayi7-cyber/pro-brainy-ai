@@ -55,6 +55,14 @@
                         {{ nav_item('ppt.ppt_generator', 'ppt', 'Presentations', 'presentation') }}
                     </nav>
                 </div>
+                {% if current_user.unlimited %}
+                <div class="nav-section">
+                    <p class="nav-heading">Owner</p>
+                    <nav class="nav-list" aria-label="Owner">
+                        {{ nav_item('admin.ai_check', 'admin', 'AI check', 'shield') }}
+                    </nav>
+                </div>
+                {% endif %}
                 {% endif %}
             </div>
 
