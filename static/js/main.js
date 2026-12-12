@@ -85,3 +85,16 @@
         window.addEventListener('pageshow', sync);
     });
 })();
+
+// After a tool runs, the page comes back with its result (or an error) below
+// the form: bring it into view instead of leaving the user at the top.
+(() => {
+    if (!document.querySelector('.tool-container form[data-credit-tool]')) return;
+    const target = document.querySelector(
+        '[data-resume-result], .tool-container > .output-box.is-error, ' +
+        '.tool-container > .flash.danger, .tool-container > .output-box'
+    );
+    if (!target) return;
+    const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.requestAnimationFrame(() => target.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' }));
+})();

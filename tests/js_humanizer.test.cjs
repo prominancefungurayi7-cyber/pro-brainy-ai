@@ -10,6 +10,7 @@ const script = fs.readFileSync('static/js/humanizer.js', 'utf8');
 async function runJob(submitReply, statusReplies, { dataset } = {}) {
     let submitHandler;
     const downloads = [];
+    const assigned = [];
     const fetches = [];
     const elements = {
         'humanizer-form': {
@@ -45,12 +46,12 @@ async function runJob(submitReply, statusReplies, { dataset } = {}) {
         FormData: class {},
         URL,
         setTimeout: (fn) => fn(),
-        window: { location: { assign() {} } },
+        window: { location: { assign: (url) => assigned.push(url) } },
     };
     vm.runInNewContext(script, context);
     await submitHandler({ preventDefault() {} });
     return {
-        downloads, fetches,
+        downloads, fetches, assigned,
         status: elements['humanizer-progress-status'].textContent,
         percent: elements['humanizer-percent'].textContent,
         submit: elements['humanizer-submit'],
@@ -110,4 +111,12 @@ test('repeated network errors stop polling with a clear message', async () => {
     const result = await runJob(queued, errors);
     assert.deepEqual(result.downloads, []);
     assert.match(result.status, /Lost contact with the server/);
+});
+
+test('a started job opens its own progress page when the server gives one', async () => {
+    const started = { status: 202, body: { state: 'queued', percent: 0, status_url: '/jobs/abc', view_url: '/jobs/abc/view' } };
+    const result = await runJob(started, []);
+    assert.deepEqual(result.assigned, ['/jobs/abc/view']);
+    assert.deepEqual(result.downloads, []);
+    assert.equal(result.fetches.length, 1);  // no polling on this page
 });

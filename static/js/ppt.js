@@ -78,6 +78,12 @@
             if (!response.ok || !started.status_url) {
                 throw new Error(started.error || 'The presentation could not be started. Please try again.');
             }
+            // Go to the job's own page: it shows progress, then the result and
+            // the download, and survives a refresh.
+            if (started.view_url) {
+                window.location.assign(started.view_url);
+                return;
+            }
             const job = await poll(started);
             if (job.state !== 'done' || !job.download_url) {
                 throw new Error(job.error || 'The presentation could not be completed. Please try again.');

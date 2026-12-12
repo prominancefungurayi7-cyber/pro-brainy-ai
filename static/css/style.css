@@ -882,3 +882,5 @@ section.output-box.no-copy > p, section.output-box.no-copy li { color: var(--tex
 .dash-quick-file { gap: 6px; }
 .dash-quick-file > label { color: var(--text-muted); font-size: 13px; font-weight: 500; }
 .credit-minus { color: var(--danger); }
+/* Results scrolled into view stop below the sticky top bar. */
+.tool-container > .output-box, .tool-container > .flash, [data-resume-result] { scroll-margin-top: calc(var(--topbar-height) + 16px); }
