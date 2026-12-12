@@ -826,3 +826,41 @@ a.btn { text-decoration: none; }
 [data-theme="dark"] .tool-container > form, [data-theme="dark"] .dash-tool { border-top-color: color-mix(in srgb, var(--tool) 70%, #ffffff); }
 [data-theme="dark"] .tool-hero { border-left-color: color-mix(in srgb, var(--tool) 70%, #ffffff); }
 [data-theme="dark"] [class*="theme-"] .tool-container button[type="submit"]:not(.btn-secondary) { background: color-mix(in srgb, var(--tool) 80%, #ffffff); border-color: transparent; }
+
+/* ------------------------------------------------------------------
+   Emphasis: parts that take input stand forward; parts that only
+   inform sit back (flat, recessed, softer text). Results stay full.
+   ------------------------------------------------------------------ */
+:root { --quiet-bg: #f2f3f6; --quiet-border: #e7e8ec; --input-panel: #ffffff; }
+[data-theme="dark"] { --quiet-bg: #13161c; --quiet-border: #222731; --input-panel: #1c2029; }
+
+.tool-hero, .aside-card, .dash-hero, .dash-stat, .dash-panel, .dash-tip,
+section.output-box.no-copy, .dash-balance {
+    background: var(--quiet-bg); border-color: var(--quiet-border); box-shadow: none;
+}
+.tool-hero, .dash-hero { border-left-color: color-mix(in srgb, var(--tool) 55%, var(--quiet-bg)); }
+.dash-hero { border-left-color: color-mix(in srgb, var(--accent) 55%, var(--quiet-bg)); }
+.tool-container .tool-hero h1, .dash-hero h1 { color: var(--text-body); }
+.aside-card h2, .dash-panel h2, section.output-box.no-copy > h2 {
+    color: var(--text-muted); font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+}
+section.output-box.no-copy > h2 { background: transparent; }
+.aside-card, .aside-card .tool-points, .aside-card p, .dash-panel, .dash-tip p,
+section.output-box.no-copy > p, section.output-box.no-copy li { color: var(--text-muted); }
+.aside-card .steps strong { color: var(--text-body); font-weight: 600; }
+.tool-hero .chip { background: transparent; }
+.dash-stat strong { color: var(--text-body); }
+
+/* Input panels: solid, raised, with a stronger edge and a caption. */
+.tool-container > form, .dash-quick, .credit-checkout {
+    background: var(--input-panel); border-color: var(--border-strong); box-shadow: var(--shadow-md);
+}
+.tool-container > form::before, .dash-quick::before {
+    content: "Your input"; margin-bottom: -8px; color: var(--text-muted);
+    font-size: 11.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+}
+.dash-quick::before { display: block; margin-bottom: 8px; }
+.tool-container > form textarea, .tool-container > form input:not([type="radio"]):not([type="checkbox"]):not([type="file"]),
+.tool-container > form select, .dash-quick textarea { background: var(--surface); border-color: var(--border-strong); }
+[data-theme="dark"] .tool-container > form textarea, [data-theme="dark"] .tool-container > form input:not([type="radio"]):not([type="checkbox"]):not([type="file"]),
+[data-theme="dark"] .tool-container > form select, [data-theme="dark"] .dash-quick textarea { background: #12151b; }

@@ -6,7 +6,7 @@
 </a>
 {%- endmacro %}
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -18,7 +18,8 @@
     {% block head %}{% endblock %}
     <script>
         try { if (localStorage.getItem('pro-brainy-sidebar') === 'collapsed') document.documentElement.classList.add('sidebar-collapsed'); } catch (error) {}
-        try { if (localStorage.getItem('pro-brainy-theme') === 'dark') document.documentElement.dataset.theme = 'dark'; } catch (error) {}
+        // Dark mode is the default; a saved "light" choice turns it off.
+        (function () { var theme = 'dark'; try { theme = localStorage.getItem('pro-brainy-theme') || 'dark'; } catch (error) {} if (theme === 'light') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = 'dark'; })();
     </script>
 </head>
 <body class="theme-{{ request.blueprint or 'app' }}">

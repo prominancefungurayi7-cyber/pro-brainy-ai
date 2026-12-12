@@ -1,4 +1,4 @@
-// Light and dark mode. The choice is saved on this device; the page applies it
+// Light and dark mode (dark by default). The choice is saved on this device; the page applies it
 // before drawing (see the script in base.html) so there is no flash.
 (function () {
     var root = document.documentElement;

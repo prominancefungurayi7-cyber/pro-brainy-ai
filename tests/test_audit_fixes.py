@@ -85,6 +85,17 @@ class PdfReflowTests(unittest.TestCase):
         ])
 
 
+class ThemeTests(unittest.TestCase):
+    def test_pages_start_in_dark_mode_with_a_switch(self):
+        from app import app
+        page = app.test_client().get('/login', follow_redirects=True).get_data(as_text=True)
+        base = open('templates/base.html', encoding='utf-8').read()
+        self.assertIn('<html lang="en" data-theme="dark">', base)
+        self.assertIn("theme === 'light'", base)
+        self.assertIn('data-theme-toggle', base)
+        self.assertTrue(page)
+
+
 class HealthPaymentsTests(unittest.TestCase):
     def test_health_names_missing_payment_settings_only(self):
         from app import app
