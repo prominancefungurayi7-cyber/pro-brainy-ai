@@ -54,17 +54,19 @@
         </fieldset>
         {% if enabled %}
         <div class="checkout-form">
-            <fieldset>
+            <fieldset class="pay-methods">
                 <legend>Pay with</legend>
-                <label><input type="radio" name="method" value="web" checked> <span><strong>Paynow page</strong>: you go to Paynow to pay with EcoCash or InnBucks</span></label>
-                <label><input type="radio" name="method" value="ecocash"> <span><strong>EcoCash prompt</strong>: approve the payment on your phone, no page change</span></label>
+                <label class="pay-method"><input type="radio" name="method" value="ecocash" checked>
+                    <span><strong>EcoCash</strong><small>A prompt is sent to your phone. Enter your PIN to pay.</small></span></label>
+                <label class="pay-method"><input type="radio" name="method" value="innbucks">
+                    <span><strong>InnBucks</strong><small>You get a code to approve in the InnBucks app.</small></span></label>
             </fieldset>
-            <div class="form-group" data-phone-field hidden>
-                <label for="phone">Mobile number</label>
-                <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="0771234567" maxlength="16">
-                <small class="field-hint">You will get a prompt on this phone. Enter your PIN there to pay.</small>
+            <div class="form-group" data-phone-field>
+                <label for="phone" data-phone-label>EcoCash number</label>
+                <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="0771234567" maxlength="16" required>
+                <small class="field-hint" data-phone-hint>You will get a prompt on this phone. Enter your PIN there to pay.</small>
             </div>
-            <p class="muted">One-off payment processed by Paynow. Credits never expire and are added as soon as Paynow confirms the payment.</p>
+            <p class="muted">Processed securely by Paynow. Credits never expire and are added as soon as Paynow confirms the payment.</p>
         </div>
         {% endif %}
         <div class="checkout-bar" data-checkout-bar>
@@ -73,7 +75,7 @@
                 <strong data-checkout-choice>{% for pack in packs.values() %}{% if loop.first %}{{ pack.name }} · {{ '{:,}'.format(pack.credits) }} credits{% endif %}{% endfor %}</strong>
             </div>
             <strong class="checkout-bar-price" data-checkout-price>{% for pack in packs.values() %}{% if loop.first %}${{ '%.2f'|format(pack.price) }}{% endif %}{% endfor %}</strong>
-            {% if enabled %}<button type="submit" data-checkout-submit>Continue to payment</button>
+            {% if enabled %}<button type="submit" data-checkout-submit>Pay with EcoCash</button>
             {% else %}<button type="button" disabled title="Online payments are not switched on for this site yet">Payments not available yet</button>{% endif %}
         </div>
     </form>

@@ -1,4 +1,4 @@
-// Pricing page: show the phone field only for phone-prompt payments, and
+// Pricing page: label the phone field for the chosen wallet, and
 // stop double submits while Paynow is contacted.
 (function () {
     var form = document.querySelector('[data-checkout]');
@@ -6,12 +6,20 @@
     var phoneField = form.querySelector('[data-phone-field]');
     var phone = form.querySelector('#phone');
     var submit = form.querySelector('[data-checkout-submit]');
+    var phoneLabel = form.querySelector('[data-phone-label]');
+    var phoneHint = form.querySelector('[data-phone-hint]');
+    var METHODS = {
+        ecocash: { label: 'EcoCash number', hint: 'You will get a prompt on this phone. Enter your PIN there to pay.', button: 'Pay with EcoCash' },
+        innbucks: { label: 'InnBucks number', hint: 'Your InnBucks account number. You will get a code to approve in the InnBucks app.', button: 'Get InnBucks code' },
+    };
     function update() {
         var method = form.querySelector('input[name="method"]:checked');
-        var needsPhone = !!method && method.value !== 'web';
-        if (phoneField) phoneField.hidden = !needsPhone;
-        if (phone) phone.required = needsPhone;
-        if (submit) submit.textContent = needsPhone ? 'Send payment prompt' : 'Continue to Paynow';
+        var info = method && METHODS[method.value];
+        if (phoneField) phoneField.hidden = !info;
+        if (phone) phone.required = !!info;
+        if (info && phoneLabel) phoneLabel.textContent = info.label;
+        if (info && phoneHint) phoneHint.textContent = info.hint;
+        if (submit) submit.textContent = info ? info.button : 'Continue to Paynow';
     }
     // Custom amount: pick the custom card when typing, and show the credits it buys.
     var amount = form.querySelector('[data-custom-amount]');
@@ -61,7 +69,7 @@
     form.addEventListener('change', function () { update(); updateCustom(); updateBar(); });
     form.addEventListener('submit', function () {
         if (submit) {
-            window.setTimeout(function () { submit.disabled = true; submit.textContent = 'Connecting to Paynow...'; }, 0);
+            window.setTimeout(function () { submit.disabled = true; submit.textContent = 'Starting payment...'; }, 0);
         }
     });
     update();

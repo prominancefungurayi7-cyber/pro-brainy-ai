@@ -19,10 +19,20 @@
     <div class="humanizer-progress" role="status" aria-live="polite">
         <div class="humanizer-progress-heading"><strong>Waiting for your payment</strong></div>
         <p>
-            {% if payment.method == 'ecocash' %}Check your phone ({{ payment.phone }}) and enter your PIN to approve ${{ '%.2f'|format(payment.amount_cents / 100) }}.
+            {% if payment.method == 'ecocash' %}A payment prompt for ${{ '%.2f'|format(payment.amount_cents / 100) }} was sent to {{ payment.phone }}. Enter your EcoCash PIN on your phone to approve it.
+            {% elif payment.method == 'innbucks' %}Approve ${{ '%.2f'|format(payment.amount_cents / 100) }} in the InnBucks app with the code below.
             {% else %}Finish the payment on the Paynow page.{% endif %}
             This page updates by itself.
         </p>
+        {% if payment.method == 'innbucks' and innbucks.code %}
+        <div class="innbucks-code">
+            <span class="innbucks-code-value">{{ innbucks.code }}</span>
+            <a class="btn" href="com.innbucks.customer://purchase?paymentToken={{ innbucks.code|urlencode }}">Open InnBucks app</a>
+            <p>On a computer: open the InnBucks app on your phone, choose to pay with a code, and enter the code above.{% if innbucks.expires %} The code expires at {{ innbucks.expires }}.{% endif %}</p>
+        </div>
+        {% elif payment.method == 'innbucks' %}
+        <p>The InnBucks code was shown when you started this payment. If you no longer have it, <a href="{{ url_for('billing.pricing') }}">start a new payment</a>.</p>
+        {% endif %}
     </div>
     {% endif %}
 </div>

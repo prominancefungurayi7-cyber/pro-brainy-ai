@@ -20,9 +20,12 @@ from models.user import db
 from services import credits as credit_service
 from services.paynow_client import FAILED_STATUSES, PAID_STATUSES, PaynowClient, PaynowError
 
-# Phone prompts offered at checkout. InnBucks is paid on the Paynow page.
-MOBILE_METHODS = {'ecocash': ('077', '078')}
-PAYMENT_METHODS = ('web',) + tuple(MOBILE_METHODS)
+# Express payments made without leaving the site, with the number prefixes
+# each accepts. EcoCash sends a PIN prompt to the phone; InnBucks returns a
+# code the customer approves in the InnBucks app. 'web' (the Paynow page)
+# stays available as a fallback but is not offered at checkout.
+MOBILE_METHODS = {'ecocash': ('077', '078'), 'innbucks': ('07',)}
+PAYMENT_METHODS = tuple(MOBILE_METHODS) + ('web',)
 STATUS_CHECK_SECONDS = 5
 STOP_CHECKING_AFTER = timedelta(days=1)
 MAX_OPEN_PAYMENTS_PER_HOUR = 5
@@ -101,7 +104,7 @@ def normalize_phone(phone, method):
     if not re.fullmatch(r'07\d{8}', digits):
         raise BillingError('Enter a Zimbabwe mobile number such as 0771234567.')
     if not digits.startswith(MOBILE_METHODS[method]):
-        raise BillingError('Enter an EcoCash (077 or 078) number for this payment method.')
+        raise BillingError('Enter an EcoCash number (077 or 078) to pay with EcoCash.')
     return digits
 
 
@@ -161,12 +164,16 @@ def start_payment(user, pack_code, method, phone=None, amount=None):
     base = public_base_url()
     config = current_app.config
     try:
-        browser_url, poll_url, instructions = _client().initiate(
+        browser_url, poll_url, details = _client().initiate(
             reference=payment.reference,
             amount=pack['price'],
             description=f"{config['BUSINESS_NAME']} {pack['credits']:,} credits",
-            # Paynow test mode only accepts the merchant's own email.
-            auth_email=config.get('PAYNOW_AUTH_EMAIL') or user.email,
+            # Express payments must carry an email; Paynow test mode only
+            # accepts the merchant's own. The Paynow page is different: a
+            # registered email there makes Paynow ask the payer to log in, so
+            # it gets the customer's own address.
+            auth_email=(config.get('PAYNOW_AUTH_EMAIL') or user.email) if method in MOBILE_METHODS
+            else user.email,
             return_url=base + url_for('billing.payment_return', reference=payment.reference),
             result_url=base + url_for('billing.paynow_result'),
             phone=phone,
@@ -181,7 +188,11 @@ def start_payment(user, pack_code, method, phone=None, amount=None):
     payment.poll_url = poll_url
     payment.status = 'sent'
     db.session.commit()
-    return payment, browser_url, instructions
+    if method == 'innbucks' and not details.get('code'):
+        payment.status = 'failed'
+        db.session.commit()
+        raise BillingError('InnBucks did not return a payment code. Please try again or pay with EcoCash.')
+    return payment, browser_url, details
 
 
 def refresh_payment(reference, force=False):

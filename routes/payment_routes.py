@@ -2,7 +2,7 @@
 
 import logging
 
-from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required
 
 from models.payment import Payment
@@ -65,7 +65,7 @@ def pricing():
 def checkout():
     method = request.form.get('method', '')
     try:
-        payment, browser_url, _instructions = start_payment(
+        payment, browser_url, details = start_payment(
             current_user, request.form.get('pack', ''), method, request.form.get('phone'),
             amount=request.form.get('amount'),
         )
@@ -74,6 +74,10 @@ def checkout():
         return redirect(url_for('billing.pricing'))
     if browser_url and method == 'web':
         return redirect(browser_url)
+    if method == 'innbucks':
+        # Shown on the payment page; kept in the session, not the database.
+        session['innbucks'] = {'reference': payment.reference, 'code': details['code'],
+                               'expires': details['expires']}
     return redirect(url_for('billing.payment_page', reference=payment.reference))
 
 
@@ -82,7 +86,10 @@ def checkout():
 def payment_page(reference):
     payment = _own_payment(reference)
     payment = refresh_payment(payment.reference) or payment
-    return render_template('billing/payment.html', payment=payment)
+    innbucks = session.get('innbucks') or {}
+    if innbucks.get('reference') != payment.reference:
+        innbucks = {}
+    return render_template('billing/payment.html', payment=payment, innbucks=innbucks)
 
 
 @billing_bp.route('/billing/payments/<reference>/status')

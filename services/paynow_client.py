@@ -1,4 +1,5 @@
-"""Minimal Paynow (Zimbabwe) client: web checkout, EcoCash prompts, status polls.
+"""Minimal Paynow (Zimbabwe) client: web checkout, EcoCash and InnBucks express
+payments, status polls.
 
 Follows Paynow's integration protocol: fields are posted form-encoded and
 signed with a SHA-512 hash of their values, in the order sent, followed by
@@ -8,6 +9,7 @@ hash of every reply is checked, including status polls, before it is trusted.
 
 import hashlib
 import hmac
+import re
 from decimal import Decimal
 from urllib.parse import parse_qsl, urlparse
 
@@ -60,7 +62,7 @@ class PaynowClient:
 
     def initiate(self, *, reference, amount, description, auth_email, return_url, result_url,
                  phone=None, method=None):
-        """Start a payment. Returns (browser_url or None, poll_url, instructions)."""
+        """Start a payment. Returns (browser_url or None, poll_url, details dict)."""
         fields = [
             ('id', self.integration_id),
             ('reference', reference),
@@ -81,7 +83,12 @@ class PaynowClient:
         browser_url = data.get('browserurl') or None
         if browser_url and not _is_paynow_url(browser_url):
             raise PaynowError('The payment provider sent an invalid payment link.')
-        return browser_url, poll_url, data.get('instructions') or ''
+        return browser_url, poll_url, {
+            'text': data.get('instructions') or '',
+            # InnBucks: the customer approves this code in the InnBucks app.
+            'code': re.sub(r'[^0-9A-Za-z]', '', data.get('authorizationcode') or '')[:40],
+            'expires': (data.get('authorizationexpires') or '')[:40],
+        }
 
     def status(self, poll_url):
         """Return the verified status: dict with status, amount, reference, paynowreference."""

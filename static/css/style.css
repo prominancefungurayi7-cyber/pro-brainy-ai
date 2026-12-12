@@ -864,3 +864,18 @@ section.output-box.no-copy > p, section.output-box.no-copy li { color: var(--tex
 .tool-container > form select, .dash-quick textarea { background: var(--surface); border-color: var(--border-strong); }
 [data-theme="dark"] .tool-container > form textarea, [data-theme="dark"] .tool-container > form input:not([type="radio"]):not([type="checkbox"]):not([type="file"]),
 [data-theme="dark"] .tool-container > form select, [data-theme="dark"] .dash-quick textarea { background: #12151b; }
+
+/* Payment method choice: two compact, equal options. */
+.checkout-form .pay-methods { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.checkout-form .pay-methods legend { grid-column: 1 / -1; }
+.checkout-form .pay-method { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); cursor: pointer; }
+.checkout-form .pay-method:has(input:checked) { border-color: var(--accent); box-shadow: var(--ring); }
+.checkout-form .pay-method span { display: grid; gap: 2px; }
+.checkout-form .pay-method small { color: var(--text-muted); font-size: 12.5px; line-height: 1.4; }
+.checkout-form [data-phone-field] { max-width: 320px; }
+@media (max-width: 560px) { .checkout-form .pay-methods { grid-template-columns: 1fr; } }
+
+/* InnBucks code on the payment page. */
+.innbucks-code { display: grid; gap: 10px; justify-items: start; margin-top: 12px; }
+.innbucks-code-value { padding: 8px 14px; border: 1px dashed var(--border-strong); border-radius: 8px; color: var(--text); background: var(--surface-muted); font: 600 24px/1.2 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .12em; }
+.innbucks-code img { width: 168px; height: 168px; padding: 8px; border-radius: 8px; background: #fff; }

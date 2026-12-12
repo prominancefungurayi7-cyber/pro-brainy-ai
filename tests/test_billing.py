@@ -64,6 +64,15 @@ class PaynowClientTests(unittest.TestCase):
         self.assertTrue(url.endswith('/remotetransaction'))
         self.assertEqual((data['phone'], data['method']), ('0771111111', 'ecocash'))
 
+    def test_innbucks_reply_gives_the_authorisation_code(self):
+        http = FakeHttp(signed([('status', 'Ok'), ('pollurl', POLL_URL), ('authorizationcode', '987 654 321'),
+                                ('authorizationexpires', '13-Dec-2026 10:30')]))
+        _, _, details = PaynowClient('1', KEY, session=http).initiate(
+            reference='PB3', amount='5', description='Pro', auth_email='a@b.co',
+            return_url='r', result_url='n', phone='0712345678', method='innbucks',
+        )
+        self.assertEqual((details['code'], details['expires']), ('987654321', '13-Dec-2026 10:30'))
+
     def test_a_reply_with_a_wrong_hash_is_rejected(self):
         reply = signed([('status', 'Paid'), ('amount', '5.00'), ('reference', 'PB1')], key='other-key')
         with self.assertRaisesRegex(PaynowError, 'could not be verified'):
@@ -100,8 +109,9 @@ class FakeGateway:
 
     def initiate(self, **kwargs):
         self.started.append(kwargs)
+        code = '123456789' if kwargs.get('method') == 'innbucks' else ''
         return ('https://www.paynow.co.zw/Payment/x' if not kwargs.get('method') else None,
-                POLL_URL, 'Approve on your phone')
+                POLL_URL, {'text': 'Approve on your phone', 'code': code, 'expires': '13-Dec-2026 10:30'})
 
     def status(self, poll_url):
         return dict(self.status_reply)
@@ -164,7 +174,7 @@ class BillingFlowTests(unittest.TestCase):
         app.config['PAYNOW_INTEGRATION_KEY'] = None
         page = self.client.get('/pricing')
         self.assertIn(b'Online payments are not available yet', page.data)
-        self.assertNotIn(b'Continue to payment', page.data)
+        self.assertNotIn(b'Pay with EcoCash</button>', page.data)
         self.assertIn(b'Payments not available yet', page.data)  # the bar still shows why
         self.assertNotIn(b'PAYNOW_INTEGRATION_KEY', page.data)  # only the owner sees settings
         self.assertEqual(self.checkout().status_code, 302)
@@ -181,10 +191,33 @@ class BillingFlowTests(unittest.TestCase):
         self.assertIn('PAYNOW_INTEGRATION_KEY', page)
         self.assertNotIn('PAYNOW_INTEGRATION_ID,', page)
 
-    def test_paynow_page_is_the_default_payment_method(self):
+    def test_ecocash_is_the_default_and_the_paynow_page_is_not_offered(self):
         page = self.client.get('/pricing').get_data(as_text=True)
-        self.assertIn('value="web" checked', page)
-        self.assertIn('Continue to payment', page)
+        self.assertIn('value="ecocash" checked', page)
+        self.assertIn('value="innbucks"', page)
+        self.assertNotIn('value="web"', page)
+        self.assertIn('Pay with EcoCash', page)
+
+    def test_innbucks_payment_shows_the_code_and_app_link(self):
+        response = self.checkout(method='innbucks', phone='0712345678')
+        started = self.gateway.started[0]
+        self.assertEqual((started['method'], started['phone']), ('innbucks', '0712345678'))
+        page = self.client.get(response.headers['Location']).get_data(as_text=True)
+        self.assertIn('123456789', page)
+        self.assertIn('com.innbucks.customer://purchase?paymentToken=123456789', page)
+        self.assertIn('13-Dec-2026 10:30', page)
+
+    def test_express_payments_never_send_the_customer_to_a_login_page(self):
+        app.config['PAYNOW_AUTH_EMAIL'] = 'merchant@example.com'
+        try:
+            self.checkout()
+            self.checkout(method='web', phone='')
+        finally:
+            app.config['PAYNOW_AUTH_EMAIL'] = None
+        express, web = self.gateway.started
+        self.assertEqual(express['auth_email'], 'merchant@example.com')
+        # The Paynow page asks a registered email to log in, so it gets the customer's.
+        self.assertEqual(web['auth_email'], 'test@example.com')
 
     def test_a_custom_amount_from_one_dollar_buys_credits_at_the_starter_rate(self):
         page = self.client.get('/pricing').get_data(as_text=True)
@@ -324,7 +357,7 @@ class BillingFlowTests(unittest.TestCase):
     def test_invalid_phone_shows_an_error_without_contacting_paynow(self):
         response = self.checkout(phone='0712345678')
         page = self.client.get(response.headers['Location'])
-        self.assertIn(b'EcoCash (077 or 078)', page.data)
+        self.assertIn(b'EcoCash number (077 or 078)', page.data)
         self.assertEqual(self.gateway.started, [])
 
 
