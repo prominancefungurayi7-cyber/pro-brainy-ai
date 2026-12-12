@@ -24,6 +24,13 @@ class AppRouteTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertTrue(response.headers['Location'].endswith('/dashboard'))
 
+    def test_dashboard_quick_humanize_accepts_file_uploads(self):
+        page = self.client.get('/dashboard').get_data(as_text=True)
+        quick = page.split('class="dash-quick"')[1].split('</form>')[0]
+        self.assertIn('enctype="multipart/form-data"', quick)
+        self.assertIn('type="file" name="file" accept=".docx,.pdf,.txt"', quick)
+        self.assertNotIn('required', quick)  # a file alone is enough
+
     @patch('services.gemini_service._client', object())
     def test_health_check(self):
         response = self.client.get('/health')

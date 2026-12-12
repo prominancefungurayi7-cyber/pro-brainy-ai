@@ -37,13 +37,17 @@
             <span class="card-icon">{{ icon('sparkles', 20) }}</span>
             <div>
                 <h2>Quick humanize</h2>
-                <p>Paste text and get a natural rewrite. For Word or PDF files, open the full <a href="{{ url_for('humanizer.humanizer') }}">AI Humanizer</a>.</p>
+                <p>Paste text or upload a Word, PDF or TXT file. Word files come back with their formatting kept.</p>
             </div>
         </div>
-        <form method="POST" action="{{ url_for('humanizer.humanizer') }}" data-credit-tool="humanizer">
+        <form method="POST" action="{{ url_for('humanizer.humanizer') }}" enctype="multipart/form-data" data-credit-tool="humanizer">
             <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <label class="visually-hidden" for="quick-text">Text to humanize</label>
-            <textarea id="quick-text" name="text" rows="4" maxlength="20000" placeholder="Paste a paragraph or two here..." required></textarea>
+            <textarea id="quick-text" name="text" rows="4" maxlength="20000" placeholder="Paste a paragraph or two here..."></textarea>
+            <div class="form-group dash-quick-file">
+                <label for="quick-file">Or upload a file (Word, PDF, TXT)</label>
+                <input id="quick-file" type="file" name="file" accept=".docx,.pdf,.txt">
+            </div>
             <div class="dash-quick-actions">
                 <label class="visually-hidden" for="quick-quality">Mode</label>
                 <select id="quick-quality" name="quality">
