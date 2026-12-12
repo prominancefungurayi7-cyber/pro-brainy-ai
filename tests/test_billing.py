@@ -210,14 +210,13 @@ class BillingFlowTests(unittest.TestCase):
     def test_express_payments_never_send_the_customer_to_a_login_page(self):
         app.config['PAYNOW_AUTH_EMAIL'] = 'merchant@example.com'
         try:
-            self.checkout()
-            self.checkout(method='web', phone='')
+            response = self.checkout()
         finally:
             app.config['PAYNOW_AUTH_EMAIL'] = None
-        express, web = self.gateway.started
-        self.assertEqual(express['auth_email'], 'merchant@example.com')
-        # The Paynow page asks a registered email to log in, so it gets the customer's.
-        self.assertEqual(web['auth_email'], 'test@example.com')
+        self.assertEqual(self.gateway.started[0]['auth_email'], 'merchant@example.com')
+        self.assertEqual(self.gateway.started[0]['method'], 'ecocash')
+        self.assertIn('/billing/payments/', response.headers['Location'])
+        self.assertNotIn('paynow.co.zw', response.headers['Location'])
 
     def test_a_custom_amount_from_one_dollar_buys_credits_at_the_starter_rate(self):
         page = self.client.get('/pricing').get_data(as_text=True)
@@ -332,9 +331,10 @@ class BillingFlowTests(unittest.TestCase):
         page = self.client.get(f'/billing/payments/{reference}')
         self.assertIn(b'was not completed', page.data)
 
-    def test_card_payment_redirects_to_paynow(self):
+    def test_the_paynow_web_page_is_never_used_even_from_an_old_form(self):
         response = self.checkout(method='web', phone='')
-        self.assertEqual(response.headers['Location'], 'https://www.paynow.co.zw/Payment/x')
+        self.assertTrue(response.headers['Location'].endswith('/pricing'))
+        self.assertEqual(self.gateway.started, [])
 
     def test_paynow_result_notice_needs_no_form_token_and_trusts_only_the_poll(self):
         reference = self.checkout().headers['Location'].split('/')[-1]

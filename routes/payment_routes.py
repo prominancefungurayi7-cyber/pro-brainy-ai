@@ -65,15 +65,13 @@ def pricing():
 def checkout():
     method = request.form.get('method', '')
     try:
-        payment, browser_url, details = start_payment(
+        payment, _browser_url, details = start_payment(
             current_user, request.form.get('pack', ''), method, request.form.get('phone'),
             amount=request.form.get('amount'),
         )
     except BillingError as exc:
         flash(str(exc), 'danger')
         return redirect(url_for('billing.pricing'))
-    if browser_url and method == 'web':
-        return redirect(browser_url)
     if method == 'innbucks':
         # Shown on the payment page; kept in the session, not the database.
         session['innbucks'] = {'reference': payment.reference, 'code': details['code'],

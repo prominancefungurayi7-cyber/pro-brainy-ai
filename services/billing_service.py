@@ -22,10 +22,10 @@ from services.paynow_client import FAILED_STATUSES, PAID_STATUSES, PaynowClient,
 
 # Express payments made without leaving the site, with the number prefixes
 # each accepts. EcoCash sends a PIN prompt to the phone; InnBucks returns a
-# code the customer approves in the InnBucks app. 'web' (the Paynow page)
-# stays available as a fallback but is not offered at checkout.
+# code the customer approves in the InnBucks app. The Paynow web page is not
+# used: customers never leave the site.
 MOBILE_METHODS = {'ecocash': ('077', '078'), 'innbucks': ('07',)}
-PAYMENT_METHODS = tuple(MOBILE_METHODS) + ('web',)
+PAYMENT_METHODS = tuple(MOBILE_METHODS)
 STATUS_CHECK_SECONDS = 5
 STOP_CHECKING_AFTER = timedelta(days=1)
 MAX_OPEN_PAYMENTS_PER_HOUR = 5
@@ -145,7 +145,7 @@ def start_payment(user, pack_code, method, phone=None, amount=None):
     if pack is None:
         raise BillingError('Choose a credit pack to buy.')
     if method not in PAYMENT_METHODS:
-        raise BillingError('Choose a payment method.')
+        raise BillingError('Choose EcoCash or InnBucks to pay.')
     phone = normalize_phone(phone, method) if method in MOBILE_METHODS else None
     recent = Payment.query.filter(
         Payment.user_id == user.id, Payment.created_at >= _now() - timedelta(hours=1),
@@ -169,15 +169,12 @@ def start_payment(user, pack_code, method, phone=None, amount=None):
             amount=pack['price'],
             description=f"{config['BUSINESS_NAME']} {pack['credits']:,} credits",
             # Express payments must carry an email; Paynow test mode only
-            # accepts the merchant's own. The Paynow page is different: a
-            # registered email there makes Paynow ask the payer to log in, so
-            # it gets the customer's own address.
-            auth_email=(config.get('PAYNOW_AUTH_EMAIL') or user.email) if method in MOBILE_METHODS
-            else user.email,
+            # accepts the merchant's own.
+            auth_email=config.get('PAYNOW_AUTH_EMAIL') or user.email,
             return_url=base + url_for('billing.payment_return', reference=payment.reference),
             result_url=base + url_for('billing.paynow_result'),
             phone=phone,
-            method=method if method in MOBILE_METHODS else None,
+            method=method,
         )
     except PaynowError as exc:
         payment.status = 'failed'
