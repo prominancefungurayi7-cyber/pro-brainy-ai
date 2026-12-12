@@ -271,6 +271,9 @@ def generate_response(prompt, *, config=None, raise_on_error=False, images=None)
             )
         return _failure('AI is busy. Please try again later.', raise_on_error)
     if last_error:
-        logging.getLogger(__name__).warning('Gemini request failed: %s', type(last_error).__name__)
+        # The reason (status and Google's message, never the key) so a failure
+        # can be diagnosed from the hosting logs.
+        reason = re.sub(r'\s+', ' ', str(last_error))[:300]
+        logging.getLogger(__name__).warning('Gemini request failed: %s: %s', type(last_error).__name__, reason)
         return _failure('AI service temporarily unavailable. Please try again.', raise_on_error)
     return _failure('Error generating AI content: unknown error', raise_on_error)

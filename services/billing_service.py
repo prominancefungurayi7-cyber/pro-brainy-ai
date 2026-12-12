@@ -16,7 +16,7 @@ from decimal import Decimal, InvalidOperation
 from flask import current_app, url_for
 
 from models.payment import Payment
-from models.user import db
+from models.user import User, db
 from services import credits as credit_service
 from services.paynow_client import FAILED_STATUSES, PAID_STATUSES, PaynowClient, PaynowError
 
@@ -26,6 +26,10 @@ from services.paynow_client import FAILED_STATUSES, PAID_STATUSES, PaynowClient,
 # used: customers never leave the site.
 MOBILE_METHODS = {'ecocash': ('077', '078'), 'innbucks': ('07',)}
 PAYMENT_METHODS = tuple(MOBILE_METHODS)
+# Paynow's test-mode numbers. While an integration is in test mode Paynow
+# reports these as paid without moving money, so only an unlimited (owner)
+# account may use them, to try the checkout.
+PAYNOW_TEST_NUMBERS = frozenset({'0771111111', '0772222222', '0773333333', '0774444444'})
 STATUS_CHECK_SECONDS = 5
 STOP_CHECKING_AFTER = timedelta(days=1)
 MAX_OPEN_PAYMENTS_PER_HOUR = 5
@@ -147,6 +151,8 @@ def start_payment(user, pack_code, method, phone=None, amount=None):
     if method not in PAYMENT_METHODS:
         raise BillingError('Choose EcoCash or InnBucks to pay.')
     phone = normalize_phone(phone, method) if method in MOBILE_METHODS else None
+    if phone in PAYNOW_TEST_NUMBERS and not user.unlimited:
+        raise BillingError('Enter your own mobile number to pay.')
     recent = Payment.query.filter(
         Payment.user_id == user.id, Payment.created_at >= _now() - timedelta(hours=1),
     ).count()
@@ -221,7 +227,12 @@ def refresh_payment(reference, force=False):
             paid_cents = int((Decimal(status['amount']) * 100).quantize(Decimal('1')))
         except (InvalidOperation, ValueError):
             paid_cents = -1
-        if status['reference'] != payment.reference or paid_cents < payment.amount_cents:
+        owner = db.session.get(User, payment.user_id)
+        if payment.phone in PAYNOW_TEST_NUMBERS and not (owner and owner.unlimited):
+            # A test-mode "payment": no money moved, so no credits.
+            log.error('Refused test-number payment %s for user %s', payment.reference, payment.user_id)
+            payment.status = 'failed'
+        elif status['reference'] != payment.reference or paid_cents < payment.amount_cents:
             log.error('Paynow paid status did not match payment %s (amount %s, reference %s)',
                       payment.reference, status['amount'], status['reference'])
             payment.status = 'failed'

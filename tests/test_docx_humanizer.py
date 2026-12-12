@@ -277,11 +277,12 @@ class BackgroundQueueTests(unittest.TestCase):
         }, content_type='multipart/form-data', headers={'Accept': 'application/json'})
 
     def wait_for(self, status_url, state):
-        for _ in range(200):
+        # Generous: shared CI machines can be slow to run the background job.
+        for _ in range(400):
             job = self.client.get(status_url).get_json()
             if job['state'] == state:
                 return job
-            threading.Event().wait(0.02)
+            threading.Event().wait(0.05)
         self.fail(f'job did not reach {state}: {job}')
 
     @patch('services.humanizer_service.generate_response')

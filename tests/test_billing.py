@@ -331,6 +331,30 @@ class BillingFlowTests(unittest.TestCase):
         page = self.client.get(f'/billing/payments/{reference}')
         self.assertIn(b'was not completed', page.data)
 
+    def test_paynow_test_numbers_cannot_buy_free_credits(self):
+        response = self.checkout(phone='0771111111')
+        self.assertTrue(response.headers['Location'].endswith('/pricing'))
+        self.assertEqual(self.gateway.started, [])
+        page = self.client.get('/pricing').get_data(as_text=True)
+        self.assertIn('Enter your own mobile number to pay.', page)
+
+    def test_a_test_number_payment_already_started_is_not_credited(self):
+        reference = self.pay(self.checkout())
+        with app.app_context():
+            Payment.query.filter_by(reference=reference).one().phone = '0771111111'
+            db.session.commit()
+        self.client.get(f'/billing/payments/{reference}')
+        with app.app_context():
+            self.assertEqual(Payment.query.one().status, 'failed')
+            self.assertEqual(self.user().credits, 1000)
+
+    def test_the_owner_may_use_test_numbers_to_try_checkout(self):
+        with app.app_context():
+            self.user().unlimited = True
+            db.session.commit()
+        self.checkout(phone='0771111111')
+        self.assertEqual(self.gateway.started[0]['phone'], '0771111111')
+
     def test_the_paynow_web_page_is_never_used_even_from_an_old_form(self):
         response = self.checkout(method='web', phone='')
         self.assertTrue(response.headers['Location'].endswith('/pricing'))
