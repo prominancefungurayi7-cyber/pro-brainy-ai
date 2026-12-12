@@ -165,6 +165,7 @@ class BillingFlowTests(unittest.TestCase):
         page = self.client.get('/pricing')
         self.assertIn(b'Online payments are not available yet', page.data)
         self.assertNotIn(b'Continue to payment', page.data)
+        self.assertIn(b'Payments not available yet', page.data)  # the bar still shows why
         self.assertNotIn(b'PAYNOW_INTEGRATION_KEY', page.data)  # only the owner sees settings
         self.assertEqual(self.checkout().status_code, 302)
         with app.app_context():

@@ -66,15 +66,16 @@
             </div>
             <p class="muted">One-off payment processed by Paynow. Credits never expire and are added as soon as Paynow confirms the payment.</p>
         </div>
+        {% endif %}
         <div class="checkout-bar" data-checkout-bar>
             <div class="checkout-bar-summary">
                 <span class="checkout-bar-label">You are buying</span>
                 <strong data-checkout-choice>{% for pack in packs.values() %}{% if loop.first %}{{ pack.name }} · {{ '{:,}'.format(pack.credits) }} credits{% endif %}{% endfor %}</strong>
             </div>
             <strong class="checkout-bar-price" data-checkout-price>{% for pack in packs.values() %}{% if loop.first %}${{ '%.2f'|format(pack.price) }}{% endif %}{% endfor %}</strong>
-            <button type="submit" data-checkout-submit>Continue to payment</button>
+            {% if enabled %}<button type="submit" data-checkout-submit>Continue to payment</button>
+            {% else %}<button type="button" disabled title="Online payments are not switched on for this site yet">Payments not available yet</button>{% endif %}
         </div>
-        {% endif %}
     </form>
     {% endif %}
 
