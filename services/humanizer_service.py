@@ -332,9 +332,23 @@ def _candidate_score(source, replacement):
     return humanness_score(source, replacement)
 
 
+# Emphasised phrases inside a sentence (a bold or italic word) are sent to
+# the AI between these marks and must come back unchanged, in order, so their
+# formatting can be put back on exactly the same words.
+EMPHASIS_OPEN, EMPHASIS_CLOSE = '\u27e6', '\u27e7'
+_EMPHASIS = re.compile(EMPHASIS_OPEN + '(.*?)' + EMPHASIS_CLOSE, re.DOTALL)
+
+
+def _emphasis(text):
+    return _EMPHASIS.findall(text or '')
+
+
 def _valid_paragraph_rewrite(source, replacement):
     return (_anchors(source) == _anchors(replacement)
-            and length_is_faithful(source, replacement))
+            and _emphasis(source) == _emphasis(replacement)
+            and replacement.count(EMPHASIS_OPEN) == source.count(EMPHASIS_OPEN)
+            and replacement.count(EMPHASIS_CLOSE) == source.count(EMPHASIS_CLOSE)
+            and length_is_faithful(_EMPHASIS.sub(r'\1', source), _EMPHASIS.sub(r'\1', replacement)))
 
 
 def _valid_rewrites(batch, rewrites):
@@ -395,6 +409,60 @@ class _Unit:
             node.text = ''
 
 
+class _EmphasisUnit:
+    """A sentence with short emphasised phrases: text, phrase, text[, phrase, text].
+
+    The phrases travel to the AI between emphasis marks and keep their own
+    runs; only the plain text around them is replaced.
+    """
+
+    def __init__(self, paragraph, groups):
+        self.paragraph = paragraph
+        self.label = ''
+        self.groups = [[node for run in runs for node in run._r.xpath('./w:t')] for runs in groups]
+        pieces = [''.join(node.text or '' for node in nodes) for nodes in self.groups]
+        raw = ''.join(piece if i % 2 == 0 else EMPHASIS_OPEN + piece + EMPHASIS_CLOSE
+                      for i, piece in enumerate(pieces))
+        self.text = raw.strip()
+        start = raw.find(self.text) if self.text else 0
+        self.lead = raw[:start]
+        self.trail = raw[start + len(self.text):]
+
+    def write(self, replacement):
+        parts = _EMPHASIS.split(self.lead + replacement + self.trail)
+        if len(parts) != len(self.groups) or not all(self.groups):
+            return  # validated earlier; never write a mismatched shape
+        for nodes, text in zip(self.groups, parts):
+            nodes[0].text = text
+            if text != text.strip():
+                nodes[0].set(qn('xml:space'), 'preserve')
+            for node in nodes[1:]:
+                node.text = ''
+
+
+def _emphasis_unit(paragraph, groups, min_words, prose_only):
+    """An _EmphasisUnit for plain/emphasis/plain[/emphasis/plain] text, or None."""
+    if len(groups) not in (3, 5):
+        return None
+    plain = groups[0][0]
+    texts = [''.join(run.text for run in runs) for _, runs in groups]
+    if any(key != plain for key, _ in groups[2::2]):
+        return None
+    if any(EMPHASIS_OPEN in text or EMPHASIS_CLOSE in text for text in texts):
+        return None
+    if any(not text.strip() or _word_count(text) > LABEL_MAX_WORDS for text in texts[1::2]):
+        return None
+    unit = _EmphasisUnit(paragraph, [runs for _, runs in groups])
+    if not all(unit.groups):
+        return None
+    plain_text = _EMPHASIS.sub(r'\1', unit.text)
+    if prose_only and not _is_prose(plain_text, min_words):
+        return None
+    if _word_count(plain_text) < min_words:
+        return None
+    return unit
+
+
 def _run_format(run):
     properties = run._r.rPr
     return str(properties.xml) if properties is not None else ''
@@ -439,7 +507,7 @@ def _editable_unit(paragraph, min_words=MIN_REWRITE_WORDS, prose_only=True):
         if not label.strip() or _word_count(label) > LABEL_MAX_WORDS:
             return None
     elif len(groups) != 1:
-        return None
+        return _emphasis_unit(paragraph, groups, min_words, prose_only)
     nodes = [node for run in groups[-1][1] for node in run._r.xpath('./w:t')]
     if not nodes:
         return None
@@ -536,6 +604,10 @@ def _rewrites_for_batch(texts, context=None, alternative=False, fix_notes=None, 
         if label:
             item['label'] = label
             has_labels = True
+    if any(EMPHASIS_OPEN in text for text in texts):
+        task += (f'Words between {EMPHASIS_OPEN} and {EMPHASIS_CLOSE} are emphasised in the '
+                 'document. Keep every such phrase exactly as written, with its marks, in the '
+                 'same order, and write the sentence around it. ')
     if has_labels:
         task += ('An item with a "label" follows that label in the document (for example '
                  '"Purpose:"). The label stays as written: do not repeat or change it, and '

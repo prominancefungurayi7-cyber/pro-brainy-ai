@@ -243,6 +243,50 @@ class DocxHumanizerTests(unittest.TestCase):
         self.assertEqual(mock_ai.call_count, 1)
 
 
+class EmphasisInSentenceTests(unittest.TestCase):
+    """A paragraph with a bold or italic phrase mid-sentence is rewritten, not skipped."""
+
+    def document(self):
+        doc = Document()
+        paragraph = doc.add_paragraph('The current repository is a ')
+        paragraph.add_run('Flask prototype').italic = True
+        paragraph.add_run(' implemented as one application, not a set of separate services.')
+        output = BytesIO()
+        doc.save(output)
+        return output.getvalue()
+
+    def run_with(self, answer):
+        from services.humanizer_service import humanize_docx
+
+        prompts = []
+
+        def fake(prompt, **_kwargs):
+            prompts.append(prompt)
+            source = json.loads(prompt.split('\n')[-1])
+            return json.dumps([{'id': item['id'], 'text': answer(item['text'])} for item in source])
+
+        with patch('services.humanizer_service.generate_response', side_effect=fake):
+            result = humanize_docx(self.document())
+        paragraph = Document(result).paragraphs[0]
+        return prompts, paragraph
+
+    def test_the_emphasised_phrase_keeps_its_formatting_and_the_rest_is_rewritten(self):
+        prompts, paragraph = self.run_with(lambda text: text.replace(
+            'The current repository is a', 'Right now the repository is a').replace(
+            'not a set of separate services', 'rather than a group of separate services'))
+        self.assertIn('\u27e6Flask prototype\u27e7', prompts[0])
+        self.assertEqual(paragraph.text, 'Right now the repository is a Flask prototype implemented '
+                                         'as one application, rather than a group of separate services.')
+        italic = [run.text for run in paragraph.runs if run.italic and run.text]
+        self.assertEqual(italic, ['Flask prototype'])
+        self.assertNotIn('\u27e6', paragraph.text)
+
+    def test_a_rewrite_that_changes_the_emphasised_phrase_is_not_used(self):
+        with self.assertRaises(Exception):
+            # Every attempt drops the marks, so nothing safe is found.
+            self.run_with(lambda text: text.replace('\u27e6', '').replace('\u27e7', ''))
+
+
 class BackgroundQueueTests(unittest.TestCase):
     """Jobs run off the request thread; per-user limits protect capacity."""
 
