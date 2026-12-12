@@ -690,3 +690,12 @@ a.btn { text-decoration: none; }
 .dash-tool .card-icon { color: #fff; background: linear-gradient(135deg, var(--tool), var(--tool-2)); box-shadow: 0 6px 14px -6px var(--tool); }
 .dash-tool .dash-tool-price { color: var(--tool-ink); background: var(--tool-soft); }
 .dash-tool:hover .card-arrow { color: var(--tool); }
+
+/* Custom credit amount */
+.pack-custom { border-style: dashed; }
+.pack-custom:has(input[type="radio"]:checked) { border-style: solid; }
+.custom-amount { display: flex; align-items: center; gap: 6px; padding: 4px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); }
+.custom-amount:focus-within { border-color: var(--accent); box-shadow: var(--ring); }
+.custom-currency { color: var(--text-muted); font-size: 22px; font-weight: 700; }
+.pack-custom .custom-amount input { width: 100%; min-width: 0; padding: 6px 0; border: 0; background: transparent; box-shadow: none; font-size: 24px; font-weight: 700; color: var(--text); }
+.pack-custom .custom-amount input:focus { outline: none; box-shadow: none; }

@@ -8,7 +8,8 @@ from flask_login import current_user, login_required
 from models.payment import Payment
 from services import credits as credit_service
 from services.billing_service import (
-    BillingError, billing_enabled, credit_packs, missing_billing_settings, refresh_payment,
+    BillingError, billing_enabled, credit_packs, custom_amount_settings, missing_billing_settings,
+    refresh_payment,
     start_payment,
 )
 
@@ -50,7 +51,8 @@ def activity_label(entry):
 @login_required
 def pricing():
     return render_template(
-        'billing/pricing.html', packs=credit_packs(), enabled=billing_enabled(),
+        'billing/pricing.html', packs=credit_packs(), custom=custom_amount_settings(),
+        enabled=billing_enabled(),
         balance=credit_service.balance_of(current_user), price_list=credit_service.price_list(),
         transactions=credit_service.recent_transactions(current_user.id),
         activity_label=activity_label,
@@ -65,6 +67,7 @@ def checkout():
     try:
         payment, browser_url, _instructions = start_payment(
             current_user, request.form.get('pack', ''), method, request.form.get('phone'),
+            amount=request.form.get('amount'),
         )
     except BillingError as exc:
         flash(str(exc), 'danger')

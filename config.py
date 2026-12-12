@@ -70,6 +70,11 @@ class Config:
     CREDIT_PACKS = _env_list('CREDIT_PACKS', [
         'starter:5.00:30000', 'standard:10.00:65000', 'plus:20:140000', 'pro:50:400000',
     ])
+    # Any amount from CUSTOM_MIN_USD to CUSTOM_MAX_USD can also be bought, at the
+    # Starter pack's rate, so the larger packs stay the better value.
+    CUSTOM_CREDITS_PER_USD = int(os.getenv('CUSTOM_CREDITS_PER_USD', 6000))
+    CUSTOM_MIN_USD = os.getenv('CUSTOM_MIN_USD', '1.00')
+    CUSTOM_MAX_USD = os.getenv('CUSTOM_MAX_USD', '500.00')
     FREE_SIGNUP_CREDITS = int(os.getenv('FREE_SIGNUP_CREDITS', 1000))
     # Abuse limits on AI requests per account; credits are the real allowance.
     TOOL_REQUESTS_PER_MINUTE = int(os.getenv('TOOL_REQUESTS_PER_MINUTE', 10))

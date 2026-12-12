@@ -54,7 +54,8 @@ def credit_packs():
             credits = int(credits)
         except (ValueError, InvalidOperation) as exc:
             raise RuntimeError(f'CREDIT_PACKS entry {item!r} must look like starter:5.00:30000') from exc
-        if not re.fullmatch(r'[a-z0-9_]{1,20}', code) or price <= 0 or credits <= 0:
+        if (not re.fullmatch(r'[a-z0-9_]{1,20}', code) or code == CUSTOM_PACK
+                or price <= 0 or credits <= 0):
             raise RuntimeError(f'CREDIT_PACKS entry {item!r} is not valid')
         packs[code] = {
             'code': code, 'name': code.replace('_', ' ').title(), 'price': price,
@@ -101,11 +102,40 @@ def normalize_phone(phone, method):
     return digits
 
 
-def start_payment(user, pack_code, method, phone=None):
+CUSTOM_PACK = 'custom'
+
+
+def custom_amount_settings():
+    """{'min', 'max', 'per_usd'} for buying any amount of credits."""
+    config = current_app.config
+    return {
+        'min': Decimal(str(config['CUSTOM_MIN_USD'])).quantize(Decimal('0.01')),
+        'max': Decimal(str(config['CUSTOM_MAX_USD'])).quantize(Decimal('0.01')),
+        'per_usd': int(config['CUSTOM_CREDITS_PER_USD']),
+    }
+
+
+def custom_pack(amount):
+    """A pack for a custom dollar amount, or BillingError. Credits are worked out here, never sent."""
+    settings = custom_amount_settings()
+    text = str(amount or '').strip().lstrip('$').strip()
+    if not re.fullmatch(r'\d{1,6}(?:\.\d{1,2})?', text):
+        raise BillingError('Enter an amount in dollars, such as 1 or 2.50.')
+    price = Decimal(text).quantize(Decimal('0.01'))
+    if not settings['min'] <= price <= settings['max']:
+        raise BillingError(f"Enter an amount from ${settings['min']:.2f} to ${settings['max']:.2f}.")
+    return {'code': CUSTOM_PACK, 'name': 'Custom', 'price': price,
+            'credits': int(price * settings['per_usd'])}
+
+
+def start_payment(user, pack_code, method, phone=None, amount=None):
     """Create a payment and send it to Paynow. Returns (payment, browser_url, instructions)."""
     if not billing_enabled():
         raise BillingError('Payments are not available yet.')
-    pack = credit_packs().get(pack_code)
+    if pack_code == CUSTOM_PACK:
+        pack = custom_pack(amount)
+    else:
+        pack = credit_packs().get(pack_code)
     if pack is None:
         raise BillingError('Choose a credit pack to buy.')
     if method not in PAYMENT_METHODS:

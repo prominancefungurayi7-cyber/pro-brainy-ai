@@ -128,9 +128,10 @@ class BillingFlowTests(unittest.TestCase):
             db.session.remove()
             db.drop_all()
 
-    def checkout(self, method='ecocash', phone='0771234567', pack='starter'):
+    def checkout(self, method='ecocash', phone='0771234567', pack='starter', **extra):
         return self.client.post('/billing/checkout', data={
             '_csrf_token': csrf_token(self.client), 'pack': pack, 'method': method, 'phone': phone,
+            **extra,
         })
 
     def pay(self, response, amount='5.00'):
@@ -183,6 +184,36 @@ class BillingFlowTests(unittest.TestCase):
         page = self.client.get('/pricing').get_data(as_text=True)
         self.assertIn('value="web" checked', page)
         self.assertIn('Continue to payment', page)
+
+    def test_a_custom_amount_from_one_dollar_buys_credits_at_the_starter_rate(self):
+        page = self.client.get('/pricing').get_data(as_text=True)
+        self.assertIn('value="custom"', page)
+        self.assertIn('Every $1 buys 6,000 credits', page)
+        # The checkout script is loaded once, at the end of the page, not in the title.
+        self.assertEqual(page.count('js/checkout.js'), 1)
+        self.assertNotIn('<script', page.split('<title>')[1].split('</title>')[0])
+
+        response = self.checkout(pack='custom', amount='1', credits='999999')
+        self.assertEqual(response.status_code, 302)
+        started = self.gateway.started[0]
+        self.assertEqual(str(started['amount']), '1.00')
+        self.assertIn('6,000 credits', started['description'])
+        reference = self.pay(response, amount='1.00')
+        self.client.get(f'/billing/payments/{reference}/status')
+        with app.app_context():
+            payment = Payment.query.filter_by(reference=reference).one()
+            self.assertEqual((payment.pack, payment.credits, payment.amount_cents), ('custom', 6000, 100))
+            self.assertEqual(self.user().credits, 7000)
+
+    def test_custom_amounts_out_of_range_or_malformed_are_refused(self):
+        for amount in ('0.99', '0', '500.01', '-5', 'abc', '1.234', '', '1e3'):
+            with self.subTest(amount=amount):
+                response = self.checkout(pack='custom', amount=amount)
+                self.assertIn('/pricing', response.headers['Location'])
+        self.assertEqual(self.gateway.started, [])
+        self.checkout(pack='custom', amount='$2.50')
+        self.assertEqual(str(self.gateway.started[0]['amount']), '2.50')
+        self.assertIn('15,000 credits', self.gateway.started[0]['description'])
 
     def test_only_ecocash_and_innbucks_are_offered(self):
         page = self.client.get('/pricing').get_data(as_text=True)

@@ -118,6 +118,7 @@
     {% if current_user.is_authenticated %}
     <script id="credit-data" type="application/json">{{ {'rates': credit_rates, 'balance': credit_balance, 'estimate_url': url_for('credits.estimate'), 'pricing_url': url_for('billing.pricing')}|tojson }}</script>
     <script defer src="{{ url_for('static', filename='js/credits.js') }}"></script>
+    {% block scripts %}{% endblock %}
     {% endif %}
 </body>
 </html>

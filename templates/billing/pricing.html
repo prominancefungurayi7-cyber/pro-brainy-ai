@@ -1,8 +1,7 @@
 {% extends 'base.html' %}
-{% block title %}Credits | Pro Brainy AI<script defer src="{{ url_for('static', filename='js/checkout.js') }}"></script>
-{% endblock %}
-{% block topbar_title %}Credits<script defer src="{{ url_for('static', filename='js/checkout.js') }}"></script>
-{% endblock %}
+{% block title %}Credits | Pro Brainy AI{% endblock %}
+{% block topbar_title %}Credits{% endblock %}
+{% block scripts %}<script defer src="{{ url_for('static', filename='js/checkout.js') }}"></script>{% endblock %}
 
 {% block content %}
 <div class="tool-container pricing">
@@ -38,6 +37,19 @@
                 <span class="muted">About {{ '{:,}'.format(pack.credits) }} words humanized, or {{ '{:,}'.format(pack.credits // 2) }} in Deep mode. ${{ pack.per_thousand }} per 1,000 credits.</span>
             </label>
             {% endfor %}
+            <label class="plan-card pack-option pack-custom">
+                <input type="radio" name="pack" value="custom">
+                <span class="pack-name">Custom amount</span>
+                <span class="custom-amount">
+                    <span class="custom-currency" aria-hidden="true">$</span>
+                    <input type="text" name="amount" inputmode="decimal" autocomplete="off" maxlength="9"
+                           placeholder="{{ '%.2f'|format(custom.min) }}" aria-label="Amount in US dollars"
+                           data-custom-amount data-per-usd="{{ custom.per_usd }}"
+                           data-min="{{ custom.min }}" data-max="{{ custom.max }}">
+                </span>
+                <span class="pack-credits" data-custom-credits>Pay what you need</span>
+                <span class="muted">From ${{ '%.2f'|format(custom.min) }} to ${{ '{:,.2f}'.format(custom.max) }}. Every $1 buys {{ '{:,}'.format(custom.per_usd) }} credits.</span>
+            </label>
         </fieldset>
         {% if enabled %}
         <div class="checkout-form">
@@ -89,5 +101,4 @@
     </section>
     {% endif %}
 </div>
-<script defer src="{{ url_for('static', filename='js/checkout.js') }}"></script>
 {% endblock %}

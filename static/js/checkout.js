@@ -13,11 +13,38 @@
         if (phone) phone.required = needsPhone;
         if (submit) submit.textContent = needsPhone ? 'Send payment prompt' : 'Continue to Paynow';
     }
-    form.addEventListener('change', update);
+    // Custom amount: pick the custom card when typing, and show the credits it buys.
+    var amount = form.querySelector('[data-custom-amount]');
+    var customRadio = form.querySelector('input[name="pack"][value="custom"]');
+    var customCredits = form.querySelector('[data-custom-credits]');
+    function updateCustom() {
+        if (!amount || !customCredits) return;
+        var custom = !!customRadio && customRadio.checked;
+        amount.required = custom;
+        var text = amount.value.trim().replace(/^\$/, '');
+        var value = Number(text);
+        var min = Number(amount.dataset.min), max = Number(amount.dataset.max);
+        if (!text || !/^\d{1,6}(\.\d{1,2})?$/.test(text)) {
+            customCredits.textContent = text ? 'Enter dollars, such as 1 or 2.50' : 'Pay what you need';
+        } else if (value < min || value > max) {
+            customCredits.textContent = '$' + min.toFixed(2) + ' to $' + max.toFixed(2);
+        } else {
+            var credits = Math.floor(Math.round(value * 100) * Number(amount.dataset.perUsd) / 100);
+            customCredits.textContent = credits.toLocaleString() + ' credits';
+        }
+    }
+    if (amount) {
+        amount.addEventListener('focus', function () {
+            if (customRadio && !customRadio.checked) { customRadio.checked = true; update(); }
+        });
+        amount.addEventListener('input', updateCustom);
+    }
+    form.addEventListener('change', function () { update(); updateCustom(); });
     form.addEventListener('submit', function () {
         if (submit) {
             window.setTimeout(function () { submit.disabled = true; submit.textContent = 'Connecting to Paynow...'; }, 0);
         }
     });
     update();
+    updateCustom();
 })();
