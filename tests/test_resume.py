@@ -19,7 +19,7 @@ from tests.helpers import csrf_token, register_client
 FORM = {
     'full_name': 'Tendai Moyo', 'target_title': 'Junior Accountant',
     'email': 'tendai@example.com', 'phone': '+263 77 000 0000', 'location': 'Bulawayo, Zimbabwe',
-    'links': 'linkedin.com/in/tendai',
+    'linkedin': 'linkedin.com/in/tendai',
     'experience': 'Accounts Clerk, Moyo Hardware, Bulawayo, Jan 2022 - Present\n'
                   '- captured invoices in Sage, did bank recs every month',
     'education': 'BCom Accounting, Midlands State University, 2018 - 2021',
@@ -84,6 +84,29 @@ class ResumeServiceTests(unittest.TestCase):
         self.assertIn(tuple(resume['fonts']), FONTS['classic'])
         self.assertEqual(resume['section_order'][:3], ['summary', 'experience', 'education'])
         self.assertTrue(resume['ai_additions'])
+
+    def test_separate_optional_link_boxes_become_the_link_list_in_order(self):
+        from services.resume_service import clean_fields
+        form = {**FORM, 'linkedin': 'linkedin.com/in/tendai', 'github': '',
+                'portfolio': ' tendai.dev '}
+        self.assertEqual(clean_fields(form)[0]['links'], 'linkedin.com/in/tendai\ntendai.dev')
+        form = {key: value for key, value in FORM.items() if key != 'linkedin'}
+        self.assertEqual(clean_fields(form)[0]['links'], '')  # all optional
+
+    def test_the_form_has_a_box_for_each_link(self):
+        client = app.test_client()
+        with app.app_context():
+            db.create_all()
+        try:
+            register_client(client)
+            page = client.get('/resume').get_data(as_text=True)
+        finally:
+            with app.app_context():
+                db.session.remove()
+                db.drop_all()
+        for name in ('linkedin', 'github', 'portfolio'):
+            self.assertIn(f'name="{name}"', page)
+        self.assertNotIn('separated by commas', page)
 
     @patch('services.resume_service.generate_response')
     def test_compose_refuses_when_facts_stay_invented(self, ai):

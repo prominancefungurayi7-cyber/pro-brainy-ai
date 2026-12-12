@@ -154,7 +154,11 @@
                 {{ field('phone', 'Phone', '+263 77 000 0000') }}
                 {{ field('location', 'City, country', 'Harare, Zimbabwe') }}
             </div>
-            {{ field('links', 'Links', 'LinkedIn, portfolio or GitHub, separated by commas', hint='Up to three.') }}
+            <div class="form-row">
+                {{ field('linkedin', 'LinkedIn', 'linkedin.com/in/your-name') }}
+                {{ field('github', 'GitHub', 'github.com/your-name') }}
+                {{ field('portfolio', 'Portfolio or website', 'yourname.com') }}
+            </div>
             {{ field('summary', 'Anything about yourself', 'Your strengths, goals and what you are known for. The AI writes your profile from this and the rest of the form.', rows=3) }}
         </fieldset>
 

@@ -72,6 +72,11 @@ def plain(value):
     return _CONTROL_RE.sub(' ', str(value or ''))
 
 
+# Separate, optional link boxes on the form, shown in this order.
+LINK_FIELDS = (('linkedin', 'LinkedIn'), ('github', 'GitHub'), ('portfolio', 'Portfolio or website'))
+LINK_LIMIT = 150
+
+
 def clean_fields(form):
     """Trim and bound the submitted fields. Raises ResumeInputError."""
     fields = {}
@@ -80,6 +85,16 @@ def clean_fields(form):
         if len(value) > limit:
             raise ResumeInputError(f'Shorten "{name.replace("_", " ")}" to {limit:,} characters or fewer.')
         fields[name] = value
+    links = []
+    for name, label in LINK_FIELDS:
+        value = plain(form.get(name)).strip()
+        if len(value) > LINK_LIMIT:
+            raise ResumeInputError(f'Shorten the {label} link to {LINK_LIMIT} characters or fewer.')
+        if value:
+            links.append(value)
+    if links:
+        # The separate boxes replace the older single comma-separated field.
+        fields['links'] = '\n'.join(links)
     if not fields['full_name'] or not fields['target_title']:
         raise ResumeInputError('Enter your full name and the job title you are aiming for.')
     if not (fields['experience'] or fields['education']):
