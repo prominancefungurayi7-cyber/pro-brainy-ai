@@ -125,6 +125,60 @@ HUMANIZE_RULES = (
 )
 
 
+# Few-shot examples for the humanizer: short before/after pairs in three
+# registers. They show the change wanted (plain wording, varied rhythm, visible
+# logic, same facts and numbers, same register and length) and are kept on one
+# line so prompts that end with a JSON line are not disturbed. Every "after"
+# text must pass this module's own checks (see tests/test_humanize_examples).
+HUMANIZE_EXAMPLE_PAIRS = (
+    (
+        "In today's rapidly evolving educational landscape, it is important to note that "
+        'formative assessment plays a crucial role in fostering student learning. Moreover, '
+        'research indicates that timely feedback can significantly enhance academic '
+        'performance by up to 20%.',
+        'Formative assessment helps students learn because it shows them, while a course is '
+        'still running, what they have understood and what they have not. Research suggests '
+        'that feedback given promptly can raise academic performance by as much as 20%.',
+    ),
+    (
+        'The new system leverages cutting-edge technology to provide a seamless user '
+        'experience. Additionally, it facilitates the efficient management of orders, thereby '
+        'reducing processing time from 48 hours to 6 hours.',
+        'The new system is designed to be easy to use. Staff can manage orders much faster '
+        'with it, and processing now takes 6 hours where it used to take 48.',
+    ),
+    (
+        'Embarking on this journey of learning to cook has been a truly transformative '
+        'experience for me. Not only did I discover new recipes, but I also gained a profound '
+        'appreciation for the effort my mother puts into every meal.',
+        'Learning to cook has changed me more than I expected. I found plenty of new recipes, '
+        'but the bigger surprise was realising how much work my mother puts into every meal.',
+    ),
+)
+HUMANIZE_EXAMPLES = (
+    'STYLE EXAMPLES. They show only the kind of change wanted, in three registers: academic, '
+    'workplace and personal. Never copy their wording, topics or facts into your answer, and '
+    'keep the language, register and length of the text you are given. '
+    + ' '.join(f'Example {number}. Before: "{before}" After: "{after}"'
+               for number, (before, after) in enumerate(HUMANIZE_EXAMPLE_PAIRS, 1))
+    + ' '
+)
+_EXAMPLE_NGRAM = 5
+
+
+def _ngrams(text, size=_EXAMPLE_NGRAM):
+    words = [word.casefold() for word in _WORD_RE.findall(text or '')]
+    return {tuple(words[i:i + size]) for i in range(len(words) - size + 1)}
+
+
+_EXAMPLE_NGRAMS = frozenset().union(*(_ngrams(after) for _, after in HUMANIZE_EXAMPLE_PAIRS))
+
+
+def borrows_example_wording(source, text):
+    """True when text repeats a run of words from an example that the source does not have."""
+    return bool((_ngrams(text) & _EXAMPLE_NGRAMS) - _ngrams(source))
+
+
 def sentences(text):
     return [s.strip() for s in _SENTENCE_RE.findall(text or '') if _WORD_RE.search(s)]
 
