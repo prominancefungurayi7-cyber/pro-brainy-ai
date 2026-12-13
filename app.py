@@ -65,6 +65,17 @@ def inject_csrf_token():
 
 
 @app.before_request
+def forward_old_addresses():
+    # Runs first: a visitor on a retired address goes to the same page on the
+    # main site. /health stays local so the hosting check keeps passing.
+    target = app.config.get('SITE_REDIRECTS', {}).get((request.host or '').split(':')[0].lower())
+    if target and request.path != '/health':
+        path = request.full_path if request.query_string else request.path
+        return redirect(target + path, code=301 if request.method in ('GET', 'HEAD') else 308)
+    return None
+
+
+@app.before_request
 def protect_tools_and_forms():
     if request.blueprint in PROTECTED_BLUEPRINTS and not current_user.is_authenticated:
         return login_manager.unauthorized()

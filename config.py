@@ -102,6 +102,18 @@ class Config:
     # Paynow test mode only accepts payments made with the merchant's email.
     PAYNOW_AUTH_EMAIL = (os.getenv('PAYNOW_AUTH_EMAIL') or '').strip().strip('"\'') or None
     PUBLIC_BASE_URL = (os.getenv('PUBLIC_BASE_URL') or '').strip().strip('"\'').rstrip('/') or None
+    # Extra addresses that forward every visitor to the main site, as
+    # "old-host=https://main-host" pairs separated by commas. The second
+    # Render copy of the app has no payment settings, so it sends people to
+    # the one that does.
+    SITE_REDIRECTS = {
+        host.strip().lower(): target.strip().rstrip('/')
+        for host, _, target in (pair.partition('=') for pair in os.getenv(
+            'SITE_REDIRECTS',
+            'pro-brainy-ai-toolkit-vgvz.onrender.com=https://pro-brainy-ai-toolkit.onrender.com',
+        ).split(','))
+        if host.strip() and target.strip().startswith('https://')
+    }
 
     BUSINESS_NAME = os.getenv('BUSINESS_NAME', 'Pro Brainy AI')
     SUPPORT_EMAIL = os.getenv('SUPPORT_EMAIL') or None
