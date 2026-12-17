@@ -44,6 +44,7 @@ class RedisQueueTests(unittest.TestCase):
 
     def tearDown(self):
         app.config['DOCUMENT_JOBS_INLINE'] = self.previous
+        document_jobs.reset_local_state()
         with app.app_context():
             db.session.remove()
             db.drop_all()

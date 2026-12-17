@@ -153,11 +153,16 @@ def _store():
 
 
 def reset_local_state():
-    """Tests: forget in-process jobs."""
-    global _memory_store, _pending
+    """Tests: stop and forget in-process jobs."""
+    global _memory_store, _executor, _pending
+    executor = None
     with _memory_lock:
         _memory_store = None
         _pending = 0
+        executor = _executor
+        _executor = None
+    if executor is not None:
+        executor.shutdown(wait=True)
 
 
 def is_stale(record):

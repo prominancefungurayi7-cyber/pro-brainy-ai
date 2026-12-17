@@ -49,6 +49,7 @@ class DocxHumanizerTests(unittest.TestCase):
         self.client.get('/humanizer')
 
     def tearDown(self):
+        document_jobs.reset_local_state()
         with app.app_context():
             db.session.remove()
             db.drop_all()
@@ -305,6 +306,7 @@ class BackgroundQueueTests(unittest.TestCase):
     def tearDown(self):
         self.release.set()
         app.config.update(self.previous)
+        document_jobs.reset_local_state()
         with app.app_context():
             db.session.remove()
             db.drop_all()

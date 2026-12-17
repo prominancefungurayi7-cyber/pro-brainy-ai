@@ -80,6 +80,7 @@ class PowerPointDownloadTests(unittest.TestCase):
         register_client(self.client)
 
     def tearDown(self):
+        document_jobs.reset_local_state()
         with app.app_context():
             db.session.remove()
             db.drop_all()
