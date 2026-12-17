@@ -57,6 +57,15 @@ class DashboardTests(unittest.TestCase):
         self.assertIn('Rewrite and check', page)
         self.assertIn('Tip of the day', page)
 
+    def test_ai_checker_is_public_and_first_in_tool_lists(self):
+        page = self.client.get('/dashboard').get_data(as_text=True)
+        checker_position = page.find('href="/detector"')
+        humanizer_position = page.find('href="/humanizer"')
+        self.assertGreaterEqual(checker_position, 0)
+        self.assertGreaterEqual(humanizer_position, 0)
+        self.assertLess(checker_position, humanizer_position)
+        self.assertIn('AI Checker', page)
+
     def test_owner_sees_unlimited_balance(self):
         with app.app_context():
             user = db.session.get(User, self.user_id)

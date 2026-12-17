@@ -9,7 +9,7 @@ dashboard_bp = Blueprint('dashboard', __name__)
 
 # (endpoint, name, icon, price key, one-line description)
 REWRITE_TOOLS = [
-    ('detector.detector', 'Writing Style Review', 'scan', 'detector',
+    ('detector.detector', 'AI Checker', 'scan', 'detector',
      'See which patterns make writing sound machine-made, and what to change.'),
     ('humanizer.humanizer', 'AI Humanizer', 'sparkles', 'humanizer',
      'Make stiff or AI-sounding text read naturally. Facts and citations stay.'),

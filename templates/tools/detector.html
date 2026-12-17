@@ -1,12 +1,12 @@
 {% extends 'base.html' %}
-{% block title %}Writing Style Review | Pro Brainy AI{% endblock %}
-{% block topbar_title %}Writing Style Review{% endblock %}
+{% block title %}AI Checker | Pro Brainy AI{% endblock %}
+{% block topbar_title %}AI Checker{% endblock %}
 
 {% from '_tool_intro.html' import tool_intro with context %}
 {% block content %}
 
 <div class="tool-container">
-    {{ tool_intro('Writing Style Review', 'Checks text for the patterns readers and AI detectors associate with machine writing, and shows what to revise.', [
+    {{ tool_intro('AI Checker', 'Checks text for the patterns readers and AI detectors associate with machine writing, and shows what to revise.', [
         'Use it before you submit or publish a piece of writing.',
         'The score is an estimate, not proof: no detector is fully reliable.',
         'Send the text straight to the Humanizer from the results.',
@@ -31,7 +31,7 @@
 
     {% if output %}
     <div class="output-box">
-        <h2>Writing Style Review</h2>
+        <h2>AI Checker</h2>
         <pre>{{ output }}</pre>
 
         {% if analyzed_text %}
